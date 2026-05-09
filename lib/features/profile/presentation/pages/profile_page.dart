@@ -1,17 +1,20 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lutheran/core/services/announcement_service.dart';
 import 'package:lutheran/core/services/auth_service.dart';
 import 'package:lutheran/core/services/db_service.dart';
 import 'package:lutheran/core/services/notification_service.dart';
+import 'package:lutheran/core/services/streak_service.dart';
+import 'package:lutheran/core/theme/app_colors.dart';
 import 'package:lutheran/features/announcements/presentation/pages/announcements_page.dart';
 import 'package:lutheran/features/auth/presentation/pages/login_page.dart';
+import 'package:lutheran/features/bible/presentation/pages/bible_page.dart';
 import 'package:lutheran/features/settings/presentation/pages/settings_page.dart';
 import 'package:lutheran/features/settings/presentation/providers/settings_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:lutheran/core/theme/app_colors.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -19,293 +22,290 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+class _ProfilePageState extends State<ProfilePage> {
   List<Map<String, dynamic>> _verses = [];
-  List<Map<String, dynamic>> _notes = [];
-  bool _loading = false;
   bool _isAdmin = false;
+  int _streak = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
     _load();
+    _streak = StreakService.currentStreak;
     AnnouncementService.isCurrentUserAdmin()
         .then((v) => mounted ? setState(() => _isAdmin = v) : null);
   }
 
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
-  }
-
   Future<void> _load() async {
     if (!DbService.isEnabled) {
-      if (mounted) setState(() {
-        _verses = [];
-        _notes = [];
-      });
+      if (mounted) setState(() => _verses = []);
       return;
     }
-    final results = await Future.wait([
-      DbService.instance.getAllSavedVerses(),
-      DbService.instance.getAllNotes(),
-    ]);
-    if (mounted) setState(() {
-      _verses = results[0];
-      _notes  = results[1];
-    });
+    final verses = await DbService.instance.getAllSavedVerses();
+    if (mounted) setState(() => _verses = verses);
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final user = FirebaseAuth.instance.currentUser;
-    final bg = dark ? AppColors.surface : AppColors.surfaceLight;
-    final cardBg = dark ? AppColors.card : AppColors.cardLight;
-    final div = dark ? AppColors.divider : AppColors.dividerLight;
-    final sp = Get.find<SettingsProvider>();
-    final isEn = sp.language.value == 'en';
-    final dbEnabled = DbService.isEnabled;
+    final dark  = Theme.of(context).brightness == Brightness.dark;
+    final user  = FirebaseAuth.instance.currentUser;
+    final bg    = dark ? AppColors.surface    : AppColors.surfaceLight;
+    final card  = dark ? AppColors.card       : AppColors.cardLight;
+    final div   = dark ? AppColors.divider    : AppColors.dividerLight;
+    final sp    = Get.find<SettingsProvider>();
+    final isEn  = sp.language.value == 'en';
 
-    final name = user?.displayName ?? (isEn ? 'Guest' : 'Nta konti');
-    final email = user?.email ?? '';
+    final name    = user?.displayName ?? (isEn ? 'Guest' : 'Nta konti');
+    final email   = user?.email ?? '';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
+
+    // Member-since date
+    final created   = user?.metadata.creationTime;
+    final memberStr = created != null
+        ? '${isEn ? "Member since" : "Wavuye"} ${created.year}'
+        : null;
 
     return Scaffold(
       backgroundColor: bg,
-      body: NestedScrollView(
-        headerSliverBuilder: (context, _) => [
-          SliverAppBar(
-            backgroundColor: bg,
-            elevation: 0,
-            surfaceTintColor: Colors.transparent,
-            pinned: true,
-            expandedHeight: 180,
-            flexibleSpace: FlexibleSpaceBar(
-              background: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // Avatar
-                      Container(
-                        width: 64, height: 64,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: dark ? Colors.white12 : Colors.grey.shade200,
-                          border: Border.all(
-                            color: dark ? Colors.white24 : Colors.grey.shade300),
-                        ),
-                        child: ClipOval(
-                          child: user?.photoURL != null
-                              ? Image.network(user!.photoURL!, fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Center(
-                                    child: Text(initial, style: GoogleFonts.cinzel(
-                                      fontSize: 24, fontWeight: FontWeight.w800,
-                                      color: dark ? Colors.white : Colors.black))))
-                              : Center(child: Text(initial, style: GoogleFonts.cinzel(
-                                  fontSize: 24, fontWeight: FontWeight.w800,
-                                  color: dark ? Colors.white : Colors.black))),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(name, style: GoogleFonts.cinzel(
-                            fontSize: 18, fontWeight: FontWeight.w800,
-                            color: dark ? Colors.white : Colors.black)),
-                          if (email.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(email, style: GoogleFonts.lato(
-                              fontSize: 12, color: dark ? Colors.white38 : Colors.grey.shade500),
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
-                          ],
-                          const SizedBox(height: 10),
-                          // Quick stats
-                          Row(children: [
-                            _StatPill('${_verses.length}',
-                              isEn ? 'Saved' : 'Byabitswe', dark),
-                            const SizedBox(width: 8),
-                            _StatPill('${_notes.length}',
-                              isEn ? 'Notes' : 'Inyandiko', dark),
-                          ]),
-                        ],
-                      )),
-                      // Edit button
-                      if (user != null)
-                        IconButton(
-                          icon: Icon(Icons.edit_rounded, size: 20,
-                            color: dark ? Colors.white54 : Colors.grey.shade600),
-                          onPressed: () => _showEditSheet(context, user, dark),
-                        ),
-                    ],
+      body: RefreshIndicator(
+        onRefresh: _load,
+        color: AppColors.accent,
+        child: CustomScrollView(
+          slivers: [
+            // ── AppBar ──────────────────────────────────────────────────────
+            SliverAppBar(
+              pinned: true,
+              backgroundColor: bg,
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+              title: Text('UMWIRONDORO', style: GoogleFonts.inter(
+                fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.2,
+                color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+              actions: [
+                if (user != null)
+                  IconButton(
+                    icon: Icon(Icons.edit_rounded, size: 20,
+                      color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight),
+                    onPressed: () => _showEditSheet(context, user, dark),
                   ),
-                ),
-              ),
-            ),
-            bottom: TabBar(
-              controller: _tabs,
-              labelColor: dark ? Colors.white : Colors.black,
-              unselectedLabelColor: dark ? Colors.white38 : Colors.grey.shade400,
-              indicatorColor: dark ? Colors.white : Colors.black,
-              indicatorWeight: 2,
-              labelStyle: GoogleFonts.lato(fontSize: 13, fontWeight: FontWeight.w700),
-              unselectedLabelStyle: GoogleFonts.lato(fontSize: 13),
-              tabs: [
-                Tab(text: isEn ? 'Saved Verses' : 'Inzandiko Zabitswe'),
-                Tab(text: isEn ? 'My Notes' : 'Inyandiko Zanjye'),
-              ],
-            ),
-          ),
-        ],
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabs,
-                children: [
-                  // ── Saved Verses ────────────────────────────────────────
-                  !dbEnabled
-                    ? _EmptySection(
-                      icon: Icons.storage_rounded,
-                      label: isEn
-                        ? 'Local data disabled for faster startup.'
-                        : 'Ububiko bwo mu gikoresho bwahagaritswe by\'igihe gito.',
-                      dark: dark)
-                    : _verses.isEmpty
-                      ? _EmptySection(
-                          icon: Icons.bookmark_outline_rounded,
-                          label: isEn
-                              ? 'No saved verses yet.\nTap a verse while reading to save it.'
-                              : 'Nta nzandiko zabitswe.\nKanda inzandiko mu gusoma uyibike.',
-                          dark: dark)
-                      : RefreshIndicator(
-                          onRefresh: _load,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            itemCount: _verses.length,
-                            itemBuilder: (context, i) {
-                              final v = _verses[i];
-                              return _SavedVerseTile(
-                                data: v, dark: dark, cardBg: cardBg, div: div,
-                                onDelete: () async {
-                                  await DbService.instance.unsaveVerse(
-                                    bookId: v['book_id'] as String,
-                                    chapter: v['chapter'] as int,
-                                    verse: v['verse'] as int,
-                                  );
-                                  _load();
-                                },
-                              );
-                            },
-                          ),
-                        ),
-
-                  // ── Notes ───────────────────────────────────────────────
-                    !dbEnabled
-                      ? _EmptySection(
-                        icon: Icons.storage_rounded,
-                        label: isEn
-                          ? 'Local data disabled for faster startup.'
-                          : 'Ububiko bwo mu gikoresho bwahagaritswe by\'igihe gito.',
-                        dark: dark)
-                      : _notes.isEmpty
-                      ? _EmptySection(
-                          icon: Icons.edit_note_rounded,
-                          label: isEn
-                              ? 'No notes yet.\nTap a verse while reading to add a note.'
-                              : 'Nta nyandiko ziriho.\nKanda inzandiko mu gusoma wongere inyandiko.',
-                          dark: dark)
-                      : RefreshIndicator(
-                          onRefresh: _load,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            itemCount: _notes.length,
-                            itemBuilder: (context, i) {
-                              final n = _notes[i];
-                              return _NoteTile(
-                                data: n, dark: dark, cardBg: cardBg, div: div,
-                                onDelete: () async {
-                                  await DbService.instance.deleteNote(n['id'] as int);
-                                  _load();
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                ],
-              ),
-      ),
-      // Bottom actions: Settings · Share · Sign out
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: cardBg,
-          border: Border(top: BorderSide(color: div, width: 0.5)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
                 if (_isAdmin)
-                  _BottomAction(
-                    icon: Icons.admin_panel_settings_rounded,
-                    label: isEn ? 'Admin' : 'Ubuyobozi',
-                    dark: dark,
-                    isAccent: true,
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(
-                            builder: (_) => const AnnouncementsPage())),
-                  ),
-                _BottomAction(
-                  icon: Icons.settings_rounded,
-                  label: isEn ? 'Settings' : 'Igenamiterere',
-                  dark: dark,
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const SettingsPage())),
-                ),
-                _BottomAction(
-                  icon: Icons.language_rounded,
-                  label: isEn ? 'RW' : 'EN',
-                  dark: dark,
-                  onTap: () => sp.setLanguage(isEn ? 'rw' : 'en'),
-                ),
-                _BottomAction(
-                  icon: Icons.share_rounded,
-                  label: isEn ? 'Share App' : 'Sangira',
-                  dark: dark,
-                  onTap: () => Share.share(
-                    isEn
-                        ? 'Download the LCR App for daily Bible readings and prayers!'
-                        : 'Pakurura porogaramu ya LCR y\'Itorero kugirango usomere Bibiliya buri munsi!'),
-                ),
-                if (FirebaseAuth.instance.currentUser != null)
-                  _BottomAction(
-                    icon: Icons.logout_rounded,
-                    label: isEn ? 'Sign Out' : 'Sohoka',
-                    dark: dark,
-                    isDestructive: true,
-                    onTap: () => _confirmSignOut(context, isEn),
-                  )
-                else
-                  _BottomAction(
-                    icon: Icons.login_rounded,
-                    label: isEn ? 'Sign In' : 'Injira',
-                    dark: dark,
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const LoginPage())),
+                  IconButton(
+                    icon: Icon(Icons.admin_panel_settings_rounded, size: 20,
+                      color: AppColors.accent),
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const AnnouncementsPage())),
                   ),
               ],
             ),
-          ),
+
+            SliverToBoxAdapter(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Profile card ───────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppColors.lg, AppColors.sm, AppColors.lg, AppColors.lg),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    // Gold gradient avatar
+                    Container(
+                      width: 72, height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: AppColors.goldGradient,
+                      ),
+                      child: ClipOval(
+                        child: user?.photoURL != null
+                            ? Image.network(user!.photoURL!, fit: BoxFit.cover,
+                                errorBuilder: (context2, e, s) => _AvatarInitial(initial))
+                            : _AvatarInitial(initial),
+                      ),
+                    ),
+                    const SizedBox(width: AppColors.lg),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: GoogleFonts.cormorantGaramond(
+                          fontSize: 22, fontWeight: FontWeight.w600,
+                          color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+                        if (email.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(email, style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ],
+                        if (memberStr != null) ...[
+                          const SizedBox(height: 4),
+                          Text(memberStr, style: GoogleFonts.inter(
+                            fontSize: 11,
+                            color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+                        ],
+                      ],
+                    )),
+                  ]),
+                ),
+
+                // ── Stat cards ─────────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppColors.lg),
+                  child: Row(children: [
+                    _StatCard(
+                      value: '$_streak',
+                      label: isEn ? 'Day Streak' : 'Iminsi',
+                      icon: Icons.local_fire_department_rounded,
+                      iconColor: const Color(0xFFFF6B35),
+                      dark: dark, card: card, div: div),
+                    const SizedBox(width: AppColors.sm),
+                    _StatCard(
+                      value: '${_verses.length}',
+                      label: isEn ? 'Saved' : 'Byabitswe',
+                      icon: Icons.bookmark_rounded,
+                      iconColor: AppColors.accent,
+                      dark: dark, card: card, div: div),
+                    const SizedBox(width: AppColors.sm),
+                    _StatCard(
+                      value: '0',
+                      label: isEn ? 'Hymns' : 'Indirimbo',
+                      icon: Icons.music_note_rounded,
+                      iconColor: const Color(0xFF7B68EE),
+                      dark: dark, card: card, div: div),
+                  ]),
+                ),
+
+                const SizedBox(height: AppColors.xl),
+
+                // ── Saved verses section ───────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppColors.lg, 0, AppColors.lg, AppColors.sm),
+                  child: Text(
+                    isEn ? 'SAVED VERSES' : 'INZANDIKO ZABITSWE',
+                    style: GoogleFonts.inter(
+                      fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+                      color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+                ),
+
+                if (_verses.isEmpty)
+                  _EmptyVersesState(isEn: isEn, dark: dark, onOpenBible: () {
+                    Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const BiblePage()));
+                  })
+                else
+                  ...List.generate(_verses.length, (i) {
+                    final v = _verses[i];
+                    return _SavedVerseTile(
+                      data: v, dark: dark, card: card, div: div,
+                      onDelete: () async {
+                        await DbService.instance.unsaveVerse(
+                          bookId: v['book_id'] as String,
+                          chapter: v['chapter'] as int,
+                          verse: v['verse'] as int,
+                        );
+                        _load();
+                      },
+                    );
+                  }),
+
+                const SizedBox(height: AppColors.xl),
+
+                // ── Settings list ──────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppColors.lg, 0, AppColors.lg, AppColors.sm),
+                  child: Text(
+                    isEn ? 'SETTINGS' : 'IGENAMITERERE',
+                    style: GoogleFonts.inter(
+                      fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+                      color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+                ),
+
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: AppColors.lg),
+                  decoration: BoxDecoration(
+                    color: card,
+                    borderRadius: BorderRadius.circular(AppColors.radiusLg),
+                    border: Border.all(color: div)),
+                  child: Column(children: [
+                    // Language
+                    Obx(() => _SettingsTile(
+                      icon: Icons.language_rounded,
+                      label: isEn ? 'Language' : 'Ururimi',
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: dark ? AppColors.surfaceElevated : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(AppColors.radiusPill)),
+                        child: Text(
+                          sp.language.value == 'en' ? 'English' : 'Kinyarwanda',
+                          style: GoogleFonts.inter(
+                            fontSize: 12, fontWeight: FontWeight.w600,
+                            color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+                      ),
+                      dark: dark,
+                      onTap: () => sp.setLanguage(isEn ? 'rw' : 'en'),
+                    )),
+                    Divider(height: 0, color: div, indent: 56),
+                    // Daily reminders
+                    Obx(() {
+                      final sp2 = Get.find<SettingsProvider>();
+                      return _SettingsTile(
+                        icon: Icons.notifications_rounded,
+                        label: isEn ? 'Daily Reminders' : 'Ibimenyesho bya buri munsi',
+                        trailing: Switch.adaptive(
+                          value: sp2.notificationsEnabled.value,
+                          activeTrackColor: AppColors.accent,
+                          onChanged: (v) {
+                            HapticFeedback.lightImpact();
+                            sp2.toggleNotifications(v);
+                          },
+                        ),
+                        dark: dark,
+                        onTap: null,
+                      );
+                    }),
+                    Divider(height: 0, color: div, indent: 56),
+                    // Full settings page
+                    _SettingsTile(
+                      icon: Icons.tune_rounded,
+                      label: isEn ? 'More Settings' : 'Indi miterere',
+                      trailing: Icon(Icons.chevron_right_rounded, size: 18,
+                          color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+                      dark: dark,
+                      onTap: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => const SettingsPage())),
+                    ),
+                    Divider(height: 0, color: div, indent: 56),
+                    // Share
+                    _SettingsTile(
+                      icon: Icons.share_rounded,
+                      label: isEn ? 'Share SpiritHub' : 'Sangira SpiritHub',
+                      trailing: Icon(Icons.chevron_right_rounded, size: 18,
+                          color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+                      dark: dark,
+                      onTap: () => Share.share(isEn
+                          ? 'Download SpiritHub — Bible, hymns & liturgy for Rwandan Lutherans!'
+                          : 'Pakurura SpiritHub — Bibiliya, indirimbo n\'amasengesho y\'Abaluteri b\'u Rwanda!'),
+                    ),
+                  ]),
+                ),
+
+                const SizedBox(height: AppColors.lg),
+
+                // ── Sign out / Sign in ─────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppColors.lg),
+                  child: user != null
+                      ? _SignOutButton(isEn: isEn, dark: dark,
+                          onTap: () => _confirmSignOut(context, isEn))
+                      : _SignInButton(isEn: isEn, dark: dark,
+                          onTap: () => Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => const LoginPage()))),
+                ),
+
+                const SizedBox(height: AppColors.xxl),
+              ],
+            )),
+          ],
         ),
       ),
     );
@@ -316,23 +316,21 @@ class _ProfilePageState extends State<ProfilePage>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(isEn ? 'Sign Out' : 'Sohoka',
-          style: GoogleFonts.cinzel(fontWeight: FontWeight.w700)),
-        content: Text(isEn ? 'Are you sure you want to sign out?' : 'Urifuza gusohoka?',
-          style: GoogleFonts.lato(fontSize: 14)),
+          style: GoogleFonts.cormorantGaramond(fontSize: 20, fontWeight: FontWeight.w600)),
+        content: Text(
+          isEn ? 'Are you sure you want to sign out?' : 'Urifuza gusohoka?',
+          style: GoogleFonts.inter(fontSize: 14)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(isEn ? 'Cancel' : 'Oya',
-              style: GoogleFonts.lato(color: Colors.grey))),
+              style: GoogleFonts.inter(color: Colors.grey))),
           ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await AuthService.signOut();
-            },
+            onPressed: () async { Navigator.pop(ctx); await AuthService.signOut(); },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade400, foregroundColor: Colors.white),
             child: Text(isEn ? 'Sign Out' : 'Yego, Sohoka',
-              style: GoogleFonts.lato(fontWeight: FontWeight.w700))),
+              style: GoogleFonts.inter(fontWeight: FontWeight.w700))),
         ],
       ),
     );
@@ -342,18 +340,22 @@ class _ProfilePageState extends State<ProfilePage>
     final nameCtrl = TextEditingController(text: user.displayName ?? '');
     showModalBottomSheet(
       context: context, isScrollControlled: true,
-      backgroundColor: dark ? const Color(0xFF1A1A1A) : Colors.white,
+      backgroundColor: dark ? AppColors.card : AppColors.cardLight,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
       builder: (_) => Padding(
         padding: EdgeInsets.only(left: 20, right: 20, top: 20,
             bottom: MediaQuery.of(context).viewInsets.bottom + 24),
         child: Column(mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Hindura Amazina', style: GoogleFonts.cinzel(
-              fontSize: 16, fontWeight: FontWeight.w700,
-              color: dark ? Colors.white : Colors.black)),
+            Container(width: 28, height: 3, margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: dark ? Colors.white24 : Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(AppColors.radiusPill))),
+            Text('Hindura Amazina', style: GoogleFonts.cormorantGaramond(
+              fontSize: 20, fontWeight: FontWeight.w600,
+              color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
             const SizedBox(height: 14),
             TextField(
               controller: nameCtrl,
@@ -371,11 +373,11 @@ class _ProfilePageState extends State<ProfilePage>
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: dark ? Colors.white : Colors.black,
-                  foregroundColor: dark ? Colors.black : Colors.white,
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                child: Text('Bika', style: GoogleFonts.lato(fontWeight: FontWeight.w700)),
+                child: Text('Bika', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
               )),
           ]),
       ),
@@ -383,20 +385,195 @@ class _ProfilePageState extends State<ProfilePage>
   }
 }
 
+// ─── Avatar initial ───────────────────────────────────────────────────────────
+class _AvatarInitial extends StatelessWidget {
+  final String initial;
+  const _AvatarInitial(this.initial);
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Text(initial, style: GoogleFonts.cormorantGaramond(
+      fontSize: 28, fontWeight: FontWeight.w600, color: Colors.black87)));
+}
+
+// ─── Stat card ────────────────────────────────────────────────────────────────
+class _StatCard extends StatelessWidget {
+  final String value;
+  final String label;
+  final IconData icon;
+  final Color iconColor;
+  final bool dark;
+  final Color card;
+  final Color div;
+  const _StatCard({
+    required this.value, required this.label, required this.icon,
+    required this.iconColor, required this.dark,
+    required this.card, required this.div});
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: card,
+        borderRadius: BorderRadius.circular(AppColors.radiusMd),
+        border: Border.all(color: div)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(height: 6),
+        Text(value, style: GoogleFonts.cormorantGaramond(
+          fontSize: 22, fontWeight: FontWeight.w600,
+          color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+        Text(label, style: GoogleFonts.inter(
+          fontSize: 10, fontWeight: FontWeight.w500,
+          color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+          textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ]),
+    ),
+  );
+}
+
+// ─── Empty verses state ───────────────────────────────────────────────────────
+class _EmptyVersesState extends StatelessWidget {
+  final bool isEn;
+  final bool dark;
+  final VoidCallback onOpenBible;
+  const _EmptyVersesState({required this.isEn, required this.dark, required this.onOpenBible});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppColors.xxl, vertical: AppColors.xl),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.bookmark_border_rounded, size: 40,
+        color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+      const SizedBox(height: 12),
+      Text(
+        isEn ? 'Tap any verse to save it here'
+             : 'Kanda inzandiko iyo ari yo yose uyibike hano',
+        textAlign: TextAlign.center,
+        style: GoogleFonts.inter(fontSize: 14, height: 1.6,
+          color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight)),
+      const SizedBox(height: 16),
+      GestureDetector(
+        onTap: onOpenBible,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppColors.xl, vertical: AppColors.md),
+          decoration: BoxDecoration(
+            color: AppColors.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppColors.radiusPill),
+            border: Border.all(color: AppColors.accent.withValues(alpha: 0.3))),
+          child: Text(
+            isEn ? 'Open Bible' : 'Fungura Bibiliya',
+            style: GoogleFonts.inter(
+              fontSize: 13, fontWeight: FontWeight.w600,
+              color: AppColors.accent)),
+        ),
+      ),
+    ]),
+  );
+}
+
+// ─── Settings tile ────────────────────────────────────────────────────────────
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Widget trailing;
+  final bool dark;
+  final VoidCallback? onTap;
+  const _SettingsTile({
+    required this.icon, required this.label, required this.trailing,
+    required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppColors.radiusLg),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppColors.lg, vertical: 14),
+      child: Row(children: [
+        Icon(icon, size: 20,
+          color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight),
+        const SizedBox(width: AppColors.md),
+        Expanded(child: Text(label, style: GoogleFonts.inter(
+          fontSize: 14, fontWeight: FontWeight.w500,
+          color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight))),
+        trailing,
+      ]),
+    ),
+  );
+}
+
+// ─── Sign out / Sign in buttons ───────────────────────────────────────────────
+class _SignOutButton extends StatelessWidget {
+  final bool isEn;
+  final bool dark;
+  final VoidCallback onTap;
+  const _SignOutButton({required this.isEn, required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.red.shade400.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppColors.radiusLg),
+        border: Border.all(color: Colors.red.shade400.withValues(alpha: 0.3))),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(Icons.logout_rounded, size: 18, color: Colors.red.shade400),
+        const SizedBox(width: 8),
+        Text(isEn ? 'Sign Out' : 'Sohoka',
+          style: GoogleFonts.inter(
+            fontSize: 14, fontWeight: FontWeight.w600,
+            color: Colors.red.shade400)),
+      ]),
+    ),
+  );
+}
+
+class _SignInButton extends StatelessWidget {
+  final bool isEn;
+  final bool dark;
+  final VoidCallback onTap;
+  const _SignInButton({required this.isEn, required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        gradient: AppColors.goldGradient,
+        borderRadius: BorderRadius.circular(AppColors.radiusLg)),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(Icons.login_rounded, size: 18, color: Colors.black87),
+        const SizedBox(width: 8),
+        Text(isEn ? 'Sign In' : 'Injira',
+          style: GoogleFonts.inter(
+            fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black87)),
+      ]),
+    ),
+  );
+}
+
 // ─── Saved Verse Tile ─────────────────────────────────────────────────────────
 class _SavedVerseTile extends StatelessWidget {
   final Map<String, dynamic> data;
   final bool dark;
-  final Color cardBg;
+  final Color card;
   final Color div;
   final VoidCallback onDelete;
   const _SavedVerseTile({
-    required this.data, required this.dark, required this.cardBg,
-    required this.div, required this.onDelete});
+    required this.data, required this.dark,
+    required this.card, required this.div, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
-    final ref = '${data['book_name']} ${data['chapter']}:${data['verse']}';
+    final ref  = '${data['book_name']} ${data['chapter']}:${data['verse']}';
     final text = data['text'] as String? ?? '';
 
     return Dismissible(
@@ -409,162 +586,30 @@ class _SavedVerseTile extends StatelessWidget {
         child: const Icon(Icons.delete_outline_rounded, color: Colors.white)),
       onDismissed: (_) => onDelete(),
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        margin: const EdgeInsets.fromLTRB(
+          AppColors.lg, 4, AppColors.lg, 4),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: cardBg, borderRadius: BorderRadius.circular(14),
+          color: card,
+          borderRadius: BorderRadius.circular(AppColors.radiusMd),
           border: Border.all(color: div)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(Icons.bookmark_rounded, size: 14,
-              color: dark ? Colors.white54 : Colors.grey.shade500),
+            Icon(Icons.bookmark_rounded, size: 13, color: AppColors.accent),
             const SizedBox(width: 6),
-            Text(ref, style: GoogleFonts.lato(
-              fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5,
-              color: dark ? Colors.white54 : Colors.grey.shade600)),
+            Text(ref, style: GoogleFonts.inter(
+              fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5,
+              color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight)),
             const Spacer(),
             GestureDetector(
-              onTap: () => NotificationService.showInstant(
-                title: ref, body: text),
+              onTap: () => NotificationService.showInstant(title: ref, body: text),
               child: Icon(Icons.notifications_none_rounded, size: 16,
-                color: dark ? Colors.white24 : Colors.grey.shade400)),
+                color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
           ]),
           const SizedBox(height: 8),
           Text(text, style: GoogleFonts.notoSerif(
-            fontSize: 14, height: 1.65,
-            color: dark ? const Color(0xFFE8E6DE) : const Color(0xFF1A1A1A))),
-        ]),
-      ),
-    );
-  }
-}
-
-// ─── Note Tile ────────────────────────────────────────────────────────────────
-class _NoteTile extends StatelessWidget {
-  final Map<String, dynamic> data;
-  final bool dark;
-  final Color cardBg;
-  final Color div;
-  final VoidCallback onDelete;
-  const _NoteTile({
-    required this.data, required this.dark, required this.cardBg,
-    required this.div, required this.onDelete});
-
-  @override
-  Widget build(BuildContext context) {
-    final title = data['title'] as String? ?? '';
-    final content = data['content'] as String? ?? '';
-    final ts = data['created_at'] as int? ?? 0;
-    final date = ts > 0
-        ? DateTime.fromMillisecondsSinceEpoch(ts)
-        : DateTime.now();
-    final dateStr =
-        '${date.day}/${date.month}/${date.year}  ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-
-    return Dismissible(
-      key: Key('note_${data['id']}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        color: Colors.red.shade400,
-        child: const Icon(Icons.delete_outline_rounded, color: Colors.white)),
-      onDismissed: (_) => onDelete(),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cardBg, borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: div)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (title.isNotEmpty) ...[
-            Text(title, style: GoogleFonts.lato(
-              fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5,
-              color: dark ? Colors.white54 : Colors.grey.shade600)),
-            const SizedBox(height: 6),
-          ],
-          Text(content, style: GoogleFonts.lato(
-            fontSize: 14, height: 1.6,
-            color: dark ? const Color(0xFFE8E6DE) : const Color(0xFF1A1A1A))),
-          const SizedBox(height: 8),
-          Text(dateStr, style: GoogleFonts.lato(
-            fontSize: 10, color: dark ? Colors.white24 : Colors.grey.shade400)),
-        ]),
-      ),
-    );
-  }
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-class _EmptySection extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool dark;
-  const _EmptySection({required this.icon, required this.label, required this.dark});
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 48, color: dark ? Colors.white12 : Colors.grey.shade300),
-      const SizedBox(height: 16),
-      Text(label, textAlign: TextAlign.center,
-        style: GoogleFonts.lato(fontSize: 13, height: 1.6,
-          color: dark ? Colors.white38 : Colors.grey.shade500)),
-    ]),
-  );
-}
-
-class _StatPill extends StatelessWidget {
-  final String value;
-  final String label;
-  final bool dark;
-  const _StatPill(this.value, this.label, this.dark);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: dark ? Colors.white10 : Colors.grey.shade100,
-      borderRadius: BorderRadius.circular(20)),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Text(value, style: GoogleFonts.lato(
-        fontSize: 12, fontWeight: FontWeight.w800,
-        color: dark ? Colors.white : Colors.black)),
-      const SizedBox(width: 4),
-      Text(label, style: GoogleFonts.lato(
-        fontSize: 11, color: dark ? Colors.white54 : Colors.grey.shade600)),
-    ]),
-  );
-}
-
-class _BottomAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool dark;
-  final bool isDestructive;
-  final bool isAccent;
-  final VoidCallback onTap;
-  const _BottomAction({
-    required this.icon, required this.label, required this.dark,
-    required this.onTap, this.isDestructive = false, this.isAccent = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isDestructive
-        ? Colors.red.shade400
-        : isAccent
-            ? const Color(0xFF4A1028)
-            : (dark ? Colors.white70 : Colors.grey.shade700);
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 22, color: color),
-          const SizedBox(height: 4),
-          Text(label, style: GoogleFonts.lato(
-            fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+            fontSize: 14, height: 1.75,
+            color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
         ]),
       ),
     );
