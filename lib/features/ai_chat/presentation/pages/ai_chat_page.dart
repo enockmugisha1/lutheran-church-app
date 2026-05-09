@@ -7,7 +7,8 @@ import 'package:lutheran/features/settings/presentation/providers/settings_provi
 import 'package:lutheran/core/theme/app_colors.dart';
 
 class AiChatPage extends StatefulWidget {
-  const AiChatPage({super.key});
+  final String? initialPrompt;
+  const AiChatPage({super.key, this.initialPrompt});
 
   @override
   State<AiChatPage> createState() => _AiChatPageState();
@@ -62,6 +63,13 @@ class _AiChatPageState extends State<AiChatPage> {
     _isEn = settings.language.value == 'en';
     AiService.init(settings.language.value);
     _initialized = true;
+    // If opened via a suggestion chip, send the prompt automatically
+    if (widget.initialPrompt != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _input.text = widget.initialPrompt!;
+        _send();
+      });
+    }
   }
 
   @override

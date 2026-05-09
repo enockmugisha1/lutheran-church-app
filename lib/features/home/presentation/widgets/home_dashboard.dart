@@ -9,6 +9,7 @@ import 'package:lutheran/core/data/calendar_data_2026.dart';
 import 'package:lutheran/core/services/local_bible_service.dart';
 import 'package:lutheran/core/services/streak_service.dart';
 import 'package:lutheran/features/home/presentation/controllers/home_page_controller.dart';
+import 'package:lutheran/core/data/hymns_data.dart';
 import 'package:lutheran/features/hymns/presentation/pages/hymns_page.dart';
 import 'package:lutheran/features/liturgy/presentation/pages/liturgy_page.dart';
 import 'package:lutheran/core/services/ai_daily_content_service.dart';
@@ -223,6 +224,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
                 const SizedBox(height: 28),
 
+                // ── Hymn of the Day ───────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _HymnOfTheDayCard(isDark: isDark, isEn: isEn),
+                ),
+
+                const SizedBox(height: 20),
+
                 // ── Indirimbo ─────────────────────────────────────────────────
                 _SectionHeader(
                   label: isEn ? 'Hymns' : 'Indirimbo',
@@ -247,7 +256,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 // ── AI Spiritual Guide ────────────────────────────────────────
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: _AiChatCard(isDark: isDark, isEn: isEn),
+                  child: _AiGuideSection(isDark: isDark, isEn: isEn),
                 ),
 
                 const SizedBox(height: 28),
@@ -2364,102 +2373,169 @@ class _DailyDevotionalCard extends StatelessWidget {
 
 // ─── AI Chat Card (Umufasha) ──────────────────────────────────────────────────
 
-class _AiChatCard extends StatelessWidget {
+// ─── Hymn of the Day card ─────────────────────────────────────────────────────
+class _HymnOfTheDayCard extends StatelessWidget {
   final bool isDark;
   final bool isEn;
-  const _AiChatCard({required this.isDark, required this.isEn});
-
-  static const _maroon = Color(0xFF4A1028);
-  static const _gold = Color(0xFFC9A84C);
+  const _HymnOfTheDayCard({required this.isDark, required this.isEn});
 
   @override
   Widget build(BuildContext context) {
-    final bg = isDark ? const Color(0xFF1E1924) : Colors.white;
-    final textPrimary = isDark ? Colors.white : const Color(0xFF1A1A1A);
-    final textSecondary = isDark ? Colors.white54 : const Color(0xFF5A5760);
+    final hymns = allHymns;
+    final dayIndex = DateTime.now().difference(DateTime(DateTime.now().year)).inDays;
+    final hymn = hymns.isNotEmpty ? hymns[dayIndex % hymns.length] : null;
 
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const AiChatPage()),
-      ),
+      onTap: () => Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const HymnsPage())),
       child: Container(
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _maroon.withValues(alpha: isDark ? 0.35 : 0.15),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: _maroon.withValues(alpha: isDark ? 0.10 : 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          gradient: AppColors.hymnOfDayGradient,
+          borderRadius: BorderRadius.circular(AppColors.radiusLg),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+        padding: const EdgeInsets.all(AppColors.lg),
+        child: Row(children: [
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _maroon.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _maroon.withValues(alpha: 0.15)),
-                ),
-                child: const Icon(Icons.auto_awesome_rounded,
-                    color: _maroon, size: 22),
+              Text(
+                'INDIRIMBO Y\'UMUNSI · #${hymn?.number ?? 1}',
+                style: GoogleFonts.inter(
+                  fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+                  color: Colors.black54),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isEn ? 'AI Spiritual Guide' : 'Umufasha — AI',
-                      style: GoogleFonts.lato(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      isEn
-                          ? 'Bible · Prayer · Lutheran Theology'
-                          : 'Bibliya · Isengesho · Teolojiya',
-                      style: GoogleFonts.lato(
-                        fontSize: 12,
-                        color: textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: 6),
+              Text(
+                hymn?.title ?? 'Bakristo mutunganye',
+                style: GoogleFonts.cormorantGaramond(
+                  fontSize: 20, fontWeight: FontWeight.w600,
+                  color: Colors.black87, height: 1.2),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: _gold.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _gold.withValues(alpha: 0.25)),
+              if (hymn != null && hymn.verses.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  hymn.verses.first.text.split('\n').first,
+                  style: GoogleFonts.inter(
+                    fontSize: 12, color: Colors.black54, height: 1.4),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                 ),
-                child: Text(
-                  isEn ? 'Chat' : 'Vuga',
-                  style: GoogleFonts.lato(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: _gold,
-                  ),
-                ),
-              ),
+              ],
             ],
+          )),
+          const SizedBox(width: AppColors.md),
+          // Play button placeholder
+          Container(
+            width: 44, height: 44,
+            decoration: const BoxDecoration(
+              color: Colors.black12,
+              shape: BoxShape.circle),
+            child: const Icon(Icons.play_arrow_rounded,
+                color: Colors.black87, size: 26),
           ),
-        ),
+        ]),
       ),
     );
+  }
+}
+
+// ─── AI Spiritual Guide section with suggestion chips ─────────────────────────
+class _AiGuideSection extends StatelessWidget {
+  final bool isDark;
+  final bool isEn;
+  const _AiGuideSection({required this.isDark, required this.isEn});
+
+  @override
+  Widget build(BuildContext context) {
+    final card   = isDark ? AppColors.card       : AppColors.cardLight;
+    final border = isDark ? AppColors.divider    : AppColors.dividerLight;
+
+    final chips = isEn
+        ? const [
+            ('Explain this verse',      'Explain the verse of the day in simple words'),
+            ('Find a praise hymn',      'I need a hymn of praise and worship'),
+            ('What is Lutheran communion?', 'What is Lutheran communion and how is it practiced?'),
+          ]
+        : const [
+            ('Sobanura uyu murongo',    'Sobanura inzandiko y\'uyu munsi mu magambo yoroshye'),
+            ('Ndashaka indirimbo y\'irengayobora', 'Ndashaka indirimbo y\'inshuti z\'Imana n\'icyishimo'),
+            ('Ni iki Lutheran communion?', 'Ni iki communion mu itorero ry\'Abaluteri kandi bakora rite?'),
+          ];
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      // Label
+      Text(
+        isEn ? 'ASK SPIRITUAL GUIDE' : 'BAZA UMWUNGINGA WA AI',
+        style: GoogleFonts.inter(
+          fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+          color: isDark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+      ),
+      const SizedBox(height: AppColors.sm),
+      // Main tap target
+      GestureDetector(
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const AiChatPage())),
+        child: Container(
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(AppColors.radiusLg),
+            border: Border.all(color: border)),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppColors.lg, vertical: AppColors.md),
+          child: Row(children: [
+            Container(
+              width: 36, height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.maroon.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(AppColors.radiusSm)),
+              child: const Icon(Icons.auto_awesome_rounded,
+                  color: AppColors.maroon, size: 18),
+            ),
+            const SizedBox(width: AppColors.md),
+            Expanded(child: Text(
+              isEn ? 'Ask me anything about Scripture…'
+                   : 'Baza ikibazo icy\'Ibyanditswe…',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: isDark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+            )),
+            Icon(Icons.send_rounded, size: 16, color: AppColors.accent),
+          ]),
+        ),
+      ),
+      const SizedBox(height: AppColors.sm),
+      // Suggestion chips
+      SizedBox(
+        height: 36,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.zero,
+          itemCount: chips.length,
+          separatorBuilder: (_, __) => const SizedBox(width: AppColors.sm),
+          itemBuilder: (ctx, i) {
+            final chip   = chips[i];
+            final label  = chip.$1;
+            final prompt = chip.$2;
+            return GestureDetector(
+              onTap: () => Navigator.push(ctx,
+                  MaterialPageRoute(builder: (_) => AiChatPage(initialPrompt: prompt))),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppColors.md, vertical: AppColors.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(AppColors.radiusPill),
+                  border: Border.all(
+                    color: AppColors.accent.withValues(alpha: 0.25))),
+                child: Text(label, style: GoogleFonts.inter(
+                  fontSize: 12, fontWeight: FontWeight.w500,
+                  color: AppColors.accent)),
+              ),
+            );
+          },
+        ),
+      ),
+    ]);
   }
 }
 
