@@ -2,13 +2,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:lutheran/core/services/announcement_service.dart';
 import 'package:lutheran/core/services/auth_service.dart';
 import 'package:lutheran/core/services/db_service.dart';
 import 'package:lutheran/core/services/notification_service.dart';
+import 'package:lutheran/features/announcements/presentation/pages/announcements_page.dart';
 import 'package:lutheran/features/auth/presentation/pages/login_page.dart';
 import 'package:lutheran/features/settings/presentation/pages/settings_page.dart';
 import 'package:lutheran/features/settings/presentation/providers/settings_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:lutheran/core/theme/app_colors.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -22,12 +25,15 @@ class _ProfilePageState extends State<ProfilePage>
   List<Map<String, dynamic>> _verses = [];
   List<Map<String, dynamic>> _notes = [];
   bool _loading = false;
+  bool _isAdmin = false;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
     _load();
+    AnnouncementService.isCurrentUserAdmin()
+        .then((v) => mounted ? setState(() => _isAdmin = v) : null);
   }
 
   @override
@@ -37,6 +43,13 @@ class _ProfilePageState extends State<ProfilePage>
   }
 
   Future<void> _load() async {
+    if (!DbService.isEnabled) {
+      if (mounted) setState(() {
+        _verses = [];
+        _notes = [];
+      });
+      return;
+    }
     final results = await Future.wait([
       DbService.instance.getAllSavedVerses(),
       DbService.instance.getAllNotes(),
@@ -51,11 +64,12 @@ class _ProfilePageState extends State<ProfilePage>
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final user = FirebaseAuth.instance.currentUser;
-    final bg = dark ? const Color(0xFF0F0F0F) : const Color(0xFFF8F8F8);
-    final cardBg = dark ? const Color(0xFF1A1A1A) : Colors.white;
-    final div = dark ? Colors.white10 : Colors.grey.shade200;
+    final bg = dark ? AppColors.surface : AppColors.surfaceLight;
+    final cardBg = dark ? AppColors.card : AppColors.cardLight;
+    final div = dark ? AppColors.divider : AppColors.dividerLight;
     final sp = Get.find<SettingsProvider>();
     final isEn = sp.language.value == 'en';
+    final dbEnabled = DbService.isEnabled;
 
     final name = user?.displayName ?? (isEn ? 'Guest' : 'Nta konti');
     final email = user?.email ?? '';
@@ -157,7 +171,14 @@ class _ProfilePageState extends State<ProfilePage>
                 controller: _tabs,
                 children: [
                   // ── Saved Verses ────────────────────────────────────────
-                  _verses.isEmpty
+                  !dbEnabled
+                    ? _EmptySection(
+                      icon: Icons.storage_rounded,
+                      label: isEn
+                        ? 'Local data disabled for faster startup.'
+                        : 'Ububiko bwo mu gikoresho bwahagaritswe by\'igihe gito.',
+                      dark: dark)
+                    : _verses.isEmpty
                       ? _EmptySection(
                           icon: Icons.bookmark_outline_rounded,
                           label: isEn
@@ -187,7 +208,14 @@ class _ProfilePageState extends State<ProfilePage>
                         ),
 
                   // ── Notes ───────────────────────────────────────────────
-                  _notes.isEmpty
+                    !dbEnabled
+                      ? _EmptySection(
+                        icon: Icons.storage_rounded,
+                        label: isEn
+                          ? 'Local data disabled for faster startup.'
+                          : 'Ububiko bwo mu gikoresho bwahagaritswe by\'igihe gito.',
+                        dark: dark)
+                      : _notes.isEmpty
                       ? _EmptySection(
                           icon: Icons.edit_note_rounded,
                           label: isEn
@@ -227,6 +255,16 @@ class _ProfilePageState extends State<ProfilePage>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
+                if (_isAdmin)
+                  _BottomAction(
+                    icon: Icons.admin_panel_settings_rounded,
+                    label: isEn ? 'Admin' : 'Ubuyobozi',
+                    dark: dark,
+                    isAccent: true,
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(
+                            builder: (_) => const AnnouncementsPage())),
+                  ),
                 _BottomAction(
                   icon: Icons.settings_rounded,
                   label: isEn ? 'Settings' : 'Igenamiterere',
@@ -504,16 +542,19 @@ class _BottomAction extends StatelessWidget {
   final String label;
   final bool dark;
   final bool isDestructive;
+  final bool isAccent;
   final VoidCallback onTap;
   const _BottomAction({
     required this.icon, required this.label, required this.dark,
-    required this.onTap, this.isDestructive = false});
+    required this.onTap, this.isDestructive = false, this.isAccent = false});
 
   @override
   Widget build(BuildContext context) {
     final color = isDestructive
         ? Colors.red.shade400
-        : (dark ? Colors.white70 : Colors.grey.shade700);
+        : isAccent
+            ? const Color(0xFF4A1028)
+            : (dark ? Colors.white70 : Colors.grey.shade700);
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,

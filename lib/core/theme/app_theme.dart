@@ -1,51 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'app_colors.dart';
+
+export 'app_colors.dart';
 
 class AppTheme {
-  // ─── Brand colours (3-colour palette) ─────────────────────────────────────
-  /// Warm Gold — primary accent across the whole app
-  static const Color gold = Color(0xFFC9A84C);
-
-  /// Deep Maroon — used for AppBar, headers, dark fills
-  static const Color maroon = Color(0xFF4A1028);
-
-  /// Warm off-white surface
-  static const Color warmWhite = Color(0xFFFAF7F2);
+  // Keep legacy aliases so call-sites that reference AppTheme.gold still compile.
+  static const Color gold      = AppColors.accent;
+  static const Color maroon    = AppColors.maroon;
+  static const Color warmWhite = AppColors.surfaceLight;
 
   // ---------------------------------------------------------------------------
   // LIGHT THEME
   // ---------------------------------------------------------------------------
   static ThemeData lightTheme({Color? seasonColor}) {
-    const primaryColor = maroon;
+    const primary = AppColors.maroon;
+    final accent  = seasonColor ?? AppColors.accent;
+
     final colorScheme = ColorScheme(
       brightness: Brightness.light,
-      primary: primaryColor,
+      primary: primary,
       onPrimary: Colors.white,
-      secondary: gold,
+      secondary: accent,
       onSecondary: Colors.white,
+      tertiary: accent,
+      onTertiary: Colors.white,
       error: const Color(0xFFB00020),
       onError: Colors.white,
-      surface: warmWhite,
-      onSurface: const Color(0xFF1A1A1A),
+      surface: AppColors.surfaceLight,
+      onSurface: AppColors.textPrimaryLight,
+      secondaryContainer: accent.withValues(alpha: 0.12),
+      onSecondaryContainer: AppColors.textPrimaryLight,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: warmWhite,
+      scaffoldBackgroundColor: AppColors.surfaceLight,
       textTheme: _buildTextTheme(base: ThemeData.light().textTheme),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 1,
-        backgroundColor: primaryColor,
+        backgroundColor: primary,
         foregroundColor: Colors.white,
-        titleTextStyle: GoogleFonts.cinzel(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+        titleTextStyle: GoogleFonts.cormorantGaramond(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
           color: Colors.white,
-          letterSpacing: 1.4,
+          letterSpacing: 1.2,
         ),
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
@@ -53,21 +57,24 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: Colors.white,
+        color: AppColors.cardLight,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusLg)),
         margin: const EdgeInsets.symmetric(vertical: 4),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusMd)),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: AppColors.lg, vertical: 4),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.cardLight,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
+          horizontal: AppColors.lg,
+          vertical: AppColors.md,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -79,41 +86,43 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: gold, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
         ),
-        hintStyle: GoogleFonts.lato(color: Colors.grey.shade400, fontSize: 14),
+        hintStyle: GoogleFonts.inter(
+          color: Colors.grey.shade400, fontSize: 14),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: gold,
+        backgroundColor: AppColors.accent,
         foregroundColor: Colors.white,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusLg)),
       ),
       dividerTheme: const DividerThemeData(
-        color: Color(0xFFEEEBE7),
+        color: AppColors.dividerLight,
         thickness: 1,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: gold.withValues(alpha: 0.1),
-        selectedColor: gold.withValues(alpha: 0.2),
-        labelStyle: GoogleFonts.lato(
-          color: maroon,
+        backgroundColor: AppColors.accent.withValues(alpha: 0.10),
+        selectedColor: AppColors.accent.withValues(alpha: 0.20),
+        labelStyle: GoogleFonts.inter(
+          color: AppColors.maroon,
           fontWeight: FontWeight.w600,
           fontSize: 12,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusPill)),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppColors.sm, vertical: 2),
         side: BorderSide.none,
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: Colors.white,
-        selectedItemColor: maroon,
+        backgroundColor: AppColors.cardLight,
+        selectedItemColor: AppColors.maroon,
         unselectedItemColor: Colors.grey.shade400,
-        selectedLabelStyle: GoogleFonts.lato(
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-        ),
-        unselectedLabelStyle: GoogleFonts.lato(fontSize: 11),
+        selectedLabelStyle: GoogleFonts.inter(
+          fontWeight: FontWeight.w700, fontSize: 11),
+        unselectedLabelStyle: GoogleFonts.inter(fontSize: 11),
         type: BottomNavigationBarType.fixed,
         elevation: 12,
       ),
@@ -122,6 +131,7 @@ class AppTheme {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
         },
       ),
     );
@@ -131,108 +141,113 @@ class AppTheme {
   // DARK THEME
   // ---------------------------------------------------------------------------
   static ThemeData darkTheme({Color? seasonColor}) {
-    const surfaceColor = Color(0xFF14101A);
-    const cardColor = Color(0xFF1E1924);
+    final accent = seasonColor ?? AppColors.accent;
 
     final colorScheme = ColorScheme(
       brightness: Brightness.dark,
-      primary: gold,
+      primary: accent,
       onPrimary: Colors.black,
-      secondary: gold,
+      secondary: accent,
       onSecondary: Colors.black,
-      error: const Color(0xFFCF6679),
+      tertiary: accent,
+      onTertiary: Colors.black,
+      error: AppColors.error,
       onError: Colors.black,
-      surface: surfaceColor,
-      onSurface: const Color(0xFFF5F2EC),
+      surface: AppColors.surface,
+      onSurface: AppColors.textPrimary,
+      secondaryContainer: accent.withValues(alpha: 0.18),
+      onSecondaryContainer: AppColors.textPrimary,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFF0E0B14),
+      scaffoldBackgroundColor: AppColors.surface,
       textTheme: _buildTextTheme(base: ThemeData.dark().textTheme, dark: true),
       appBarTheme: AppBarTheme(
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 1,
-        backgroundColor: const Color(0xFF1A1520),
-        foregroundColor: Colors.white,
-        titleTextStyle: GoogleFonts.cinzel(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-          letterSpacing: 1.4,
+        backgroundColor: AppColors.surfaceElevated,
+        foregroundColor: AppColors.textPrimary,
+        titleTextStyle: GoogleFonts.cormorantGaramond(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+          letterSpacing: 1.2,
         ),
-        iconTheme: const IconThemeData(color: Colors.white),
-        actionsIconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+        actionsIconTheme: const IconThemeData(color: AppColors.textPrimary),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: cardColor,
+        color: AppColors.card,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusLg)),
         margin: const EdgeInsets.symmetric(vertical: 4),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusMd)),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: AppColors.lg, vertical: 4),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: cardColor,
+        fillColor: AppColors.card,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
+          horizontal: AppColors.lg,
+          vertical: AppColors.md,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF3A3847)),
+          borderSide: const BorderSide(color: Color(0xFF2A2030)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0xFF3A3847)),
+          borderSide: const BorderSide(color: Color(0xFF2A2030)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: gold, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
         ),
-        hintStyle: GoogleFonts.lato(
-          color: const Color(0xFF9896AE),
-          fontSize: 14,
-        ),
+        hintStyle: GoogleFonts.inter(
+          color: AppColors.textTertiary, fontSize: 14),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: gold,
+        backgroundColor: AppColors.accent,
         foregroundColor: Colors.black,
         elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusLg)),
       ),
       dividerTheme: const DividerThemeData(
-        color: Color(0xFF2E2C3B),
+        color: AppColors.divider,
         thickness: 1,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: gold.withValues(alpha: 0.12),
-        selectedColor: gold.withValues(alpha: 0.25),
-        labelStyle: GoogleFonts.lato(
-          color: gold,
+        backgroundColor: AppColors.accent.withValues(alpha: 0.12),
+        selectedColor: AppColors.accent.withValues(alpha: 0.25),
+        labelStyle: GoogleFonts.inter(
+          color: AppColors.accent,
           fontWeight: FontWeight.w600,
           fontSize: 12,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppColors.radiusPill)),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppColors.sm, vertical: 2),
         side: BorderSide.none,
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: const Color(0xFF1A1520),
-        selectedItemColor: gold,
-        unselectedItemColor: const Color(0xFF9896AE),
-        selectedLabelStyle: GoogleFonts.lato(
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-        ),
-        unselectedLabelStyle: GoogleFonts.lato(fontSize: 11),
+        backgroundColor: AppColors.surfaceElevated,
+        selectedItemColor: AppColors.accent,
+        unselectedItemColor: AppColors.textTertiary,
+        selectedLabelStyle: GoogleFonts.inter(
+          fontWeight: FontWeight.w700, fontSize: 11),
+        unselectedLabelStyle: GoogleFonts.inter(fontSize: 11),
         type: BottomNavigationBarType.fixed,
         elevation: 12,
       ),
@@ -241,6 +256,7 @@ class AppTheme {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
         },
       ),
     );
@@ -253,96 +269,67 @@ class AppTheme {
     required TextTheme base,
     bool dark = false,
   }) {
-    final baseColor = dark ? const Color(0xFFF5F2EC) : const Color(0xFF1A1A1A);
-    final subtleColor = dark
-        ? const Color(0xFFB8B6CC)
-        : const Color(0xFF5A5760);
+    final base1 = dark ? AppColors.textPrimary    : AppColors.textPrimaryLight;
+    final sub   = dark ? AppColors.textSecondary  : AppColors.textSecondaryLight;
 
     return base.copyWith(
-      displayLarge: GoogleFonts.cinzel(
-        fontSize: 32,
-        fontWeight: FontWeight.w800,
-        color: baseColor,
-      ),
-      displayMedium: GoogleFonts.cinzel(
-        fontSize: 26,
-        fontWeight: FontWeight.w700,
-        color: baseColor,
-      ),
-      headlineLarge: GoogleFonts.cinzel(
-        fontSize: 22,
-        fontWeight: FontWeight.w700,
-        color: baseColor,
-      ),
-      headlineMedium: GoogleFonts.cinzel(
-        fontSize: 19,
-        fontWeight: FontWeight.w600,
-        color: baseColor,
-      ),
-      headlineSmall: GoogleFonts.cinzel(
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
-        color: baseColor,
-      ),
-      titleLarge: GoogleFonts.lato(
-        fontSize: 17,
-        fontWeight: FontWeight.w700,
-        color: baseColor,
-      ),
-      titleMedium: GoogleFonts.lato(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: baseColor,
-      ),
-      titleSmall: GoogleFonts.lato(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: baseColor,
-      ),
-      bodyLarge: GoogleFonts.lato(
-        fontSize: 17,
-        fontWeight: FontWeight.w400,
-        color: baseColor,
-        height: 1.6,
-      ),
-      bodyMedium: GoogleFonts.lato(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        color: baseColor,
-        height: 1.55,
-      ),
-      bodySmall: GoogleFonts.lato(
-        fontSize: 13,
-        fontWeight: FontWeight.w400,
-        color: subtleColor,
-      ),
-      labelLarge: GoogleFonts.lato(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: baseColor,
-      ),
-      labelMedium: GoogleFonts.lato(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: subtleColor,
-      ),
-      labelSmall: GoogleFonts.lato(
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        color: subtleColor,
-      ),
+      // ── Display (chapter numbers, big hero numerals) ────────────────────────
+      displayLarge: GoogleFonts.cormorantGaramond(
+        fontSize: 48, fontWeight: FontWeight.w500, color: base1),
+      displayMedium: GoogleFonts.cormorantGaramond(
+        fontSize: 36, fontWeight: FontWeight.w500, color: base1),
+      displaySmall: GoogleFonts.cormorantGaramond(
+        fontSize: 28, fontWeight: FontWeight.w500, color: base1),
+
+      // ── Headlines (screen titles, hymn titles) ──────────────────────────────
+      headlineLarge: GoogleFonts.cormorantGaramond(
+        fontSize: 26, fontWeight: FontWeight.w600, color: base1,
+        letterSpacing: 0.4),
+      headlineMedium: GoogleFonts.cormorantGaramond(
+        fontSize: 22, fontWeight: FontWeight.w600, color: base1,
+        letterSpacing: 0.3),
+      headlineSmall: GoogleFonts.cormorantGaramond(
+        fontSize: 18, fontWeight: FontWeight.w600, color: base1,
+        letterSpacing: 0.2),
+
+      // ── Titles (section headers, list item titles) ──────────────────────────
+      titleLarge: GoogleFonts.inter(
+        fontSize: 17, fontWeight: FontWeight.w600, color: base1),
+      titleMedium: GoogleFonts.inter(
+        fontSize: 15, fontWeight: FontWeight.w600, color: base1),
+      titleSmall: GoogleFonts.inter(
+        fontSize: 13, fontWeight: FontWeight.w600, color: base1),
+
+      // ── Body (verse text handled separately via bibleTextStyle) ────────────
+      bodyLarge: GoogleFonts.inter(
+        fontSize: 17, fontWeight: FontWeight.w400, color: base1, height: 1.75),
+      bodyMedium: GoogleFonts.inter(
+        fontSize: 15, fontWeight: FontWeight.w400, color: base1, height: 1.75),
+      bodySmall: GoogleFonts.inter(
+        fontSize: 13, fontWeight: FontWeight.w400, color: sub, height: 1.6),
+
+      // ── Labels (caps tags like "UYU MUNSI", micro UI) ──────────────────────
+      labelLarge: GoogleFonts.inter(
+        fontSize: 13, fontWeight: FontWeight.w600, color: base1,
+        letterSpacing: 1.0),
+      labelMedium: GoogleFonts.inter(
+        fontSize: 12, fontWeight: FontWeight.w500, color: sub,
+        letterSpacing: 0.8),
+      labelSmall: GoogleFonts.inter(
+        fontSize: 11, fontWeight: FontWeight.w500, color: sub,
+        letterSpacing: 0.5),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // READING STYLES
+  // READING STYLES (used directly in Bible / Liturgy / Hymn readers)
   // ---------------------------------------------------------------------------
   static TextStyle bibleTextStyle({double fontSize = 18, bool dark = false}) {
     return GoogleFonts.notoSerif(
       fontSize: fontSize,
-      height: 1.8,
+      height: 1.85,
       letterSpacing: 0.3,
-      color: dark ? const Color(0xFFF0EDE8) : const Color(0xFF1A1A1A),
+      color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight,
     );
   }
 
@@ -351,11 +338,11 @@ class AppTheme {
     bool isCongregation = false,
     bool dark = false,
   }) {
-    return GoogleFonts.lato(
+    return GoogleFonts.inter(
       fontSize: fontSize,
       fontWeight: isCongregation ? FontWeight.w600 : FontWeight.w400,
-      height: 1.65,
-      color: dark ? const Color(0xFFF0EDE8) : const Color(0xFF1A1A1A),
+      height: 1.75,
+      color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight,
     );
   }
 
@@ -364,7 +351,17 @@ class AppTheme {
       fontSize: fontSize,
       height: 2.0,
       fontStyle: FontStyle.italic,
-      color: dark ? const Color(0xFFF0EDE8) : const Color(0xFF2A2A2A),
+      color: dark ? AppColors.textPrimary : const Color(0xFF2A2A2A),
+    );
+  }
+
+  // Uppercase section label — e.g. "UYU MUNSI", "BIBILIYA YERA"
+  static TextStyle sectionLabel({bool dark = false}) {
+    return GoogleFonts.inter(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 1.0,
+      color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight,
     );
   }
 
@@ -383,23 +380,16 @@ class AppTheme {
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [color.withValues(alpha: 0.18), color.withValues(alpha: 0.05)],
+      colors: [
+        color.withValues(alpha: 0.18),
+        color.withValues(alpha: 0.05),
+      ],
     );
   }
 
-  /// Gold shimmer gradient for premium accents
-  static const LinearGradient goldGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFE8C76A), Color(0xFFC9A84C), Color(0xFFA6853C)],
-  );
-
-  /// Maroon gradient for headers / hero areas
-  static const LinearGradient maroonGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF6B1A38), Color(0xFF4A1028), Color(0xFF2C0818)],
-  );
+  static const LinearGradient goldGradient    = AppColors.goldGradient;
+  static const LinearGradient maroonGradient  = AppColors.maroonGradient;
+  static const LinearGradient liturgyGradient = AppColors.liturgyGradient;
 
   // ---------------------------------------------------------------------------
   // HELPERS
@@ -407,18 +397,12 @@ class AppTheme {
   static Color liturgicalColorToColor(String? c, {bool useTint = false}) {
     Color base;
     switch (c) {
-      case 'white':
-        base = const Color(0xFFF5F0DC);
-      case 'green':
-        base = const Color(0xFF2E7D32);
-      case 'purple':
-        base = const Color(0xFF6A0DAD);
-      case 'red':
-        base = const Color(0xFFD32F2F);
-      case 'black':
-        base = const Color(0xFF37474F);
-      default:
-        base = const Color(0xFF2E7D32);
+      case 'white':  base = const Color(0xFFF5F0DC);
+      case 'green':  base = const Color(0xFF2E7D32);
+      case 'purple': base = const Color(0xFF6A0DAD);
+      case 'red':    base = const Color(0xFFD32F2F);
+      case 'black':  base = const Color(0xFF37474F);
+      default:       base = const Color(0xFF2E7D32);
     }
     return useTint ? base.withValues(alpha: 0.12) : base;
   }

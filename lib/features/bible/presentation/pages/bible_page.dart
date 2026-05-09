@@ -11,16 +11,11 @@ import 'package:lutheran/core/services/db_service.dart';
 import 'package:lutheran/core/services/local_bible_service.dart';
 import 'package:lutheran/core/services/english_bible_service.dart';
 import 'package:lutheran/core/services/notification_service.dart';
+import 'package:lutheran/core/theme/app_colors.dart';
 
-// ─── Brand colours ────────────────────────────────────────────────────────────
-const _kNavy   = Color(0xFF0D1B3E);
-const _kNavy2  = Color(0xFF1A2456);
-const _kPurple = Color(0xFF2D1B69);
-const _kGold   = Color(0xFFD4AF37);
-const _kGoldDim= Color(0xFFB8860B);
-const _kCardDk = Color(0xFF131929);
-const _kSurfDk = Color(0xFF1C2340);
-const _kBorderDk = Color(0xFF2A3050);
+// ─── Brand colours (mapped to design system) ─────────────────────────────────
+const _kNavy2 = AppColors.surfaceElevated;
+const _kGold  = AppColors.accent;
 
 // ─── Language list ─────────────────────────────────────────────────────────────
 // Kinyarwanda first (primary audience), then sorted by relevance.
@@ -74,7 +69,7 @@ class _BiblePageState extends State<BiblePage> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? const Color(0xFF0F0F0F) : Colors.white;
+    final bg = dark ? AppColors.surface : AppColors.cardLight;
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
@@ -373,7 +368,6 @@ class _VersionPickerSheetState extends State<_VersionPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final dark = widget.isDark;
-    final bg = dark ? const Color(0xFF141414) : Colors.white;
     final fg = dark ? Colors.white : Colors.black;
     final divColor = dark ? Colors.white10 : Colors.grey.shade200;
 
@@ -537,7 +531,7 @@ class _ChapterGridPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? const Color(0xFF0F0F0F) : Colors.white;
+    final bg = dark ? AppColors.surface : AppColors.cardLight;
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
@@ -683,7 +677,25 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
     _loadDbData();
   }
 
+  bool get _isDbEnabled => DbService.isEnabled;
+
+  void _showDbDisabledSnack() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Local database disabled for faster startup.')),
+    );
+  }
+
   Future<void> _loadDbData() async {
+    if (!_isDbEnabled) {
+      if (!mounted) return;
+      setState(() {
+        _highlights = {};
+        _wordHighlights = {};
+        _saved = {};
+      });
+      return;
+    }
     final h = await DbService.instance.getChapterHighlights(
         bookId: _bookId, chapter: _chapterNum);
     // Word highlights use sqflite features not available on web.
@@ -707,6 +719,10 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
   }
 
   Future<void> _saveWordHighlight(int verseNum, int start, int end, int colorIdx) async {
+    if (!_isDbEnabled) {
+      _showDbDisabledSnack();
+      return;
+    }
     if (kIsWeb) return;
     await DbService.instance.setWordHighlight(
       bookId: _bookId, chapter: _chapterNum, verse: verseNum,
@@ -716,6 +732,10 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
   }
 
   Future<void> _clearWordHighlights(int verseNum) async {
+    if (!_isDbEnabled) {
+      _showDbDisabledSnack();
+      return;
+    }
     await DbService.instance.removeWordHighlightsForVerse(
       bookId: _bookId, chapter: _chapterNum, verse: verseNum,
     );
@@ -768,7 +788,7 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? const Color(0xFF0F0F0F) : Colors.white;
+    final bg = dark ? AppColors.surface : AppColors.cardLight;
     final fg = dark ? const Color(0xFFEEECE5) : const Color(0xFF1A1A1A);
     final verses = _localVerses;
 
@@ -818,6 +838,14 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
               highlights: _highlights,
               isDark: dark,
               onHighlight: (verseNum, colorIdx) async {
+                if (!_isDbEnabled) {
+                  _showDbDisabledSnack();
+                  setState(() {
+                    _selectedVerse = null;
+                    _wordSel = null;
+                  });
+                  return;
+                }
                 if (colorIdx < 0) {
                   await DbService.instance.removeHighlight(
                       bookId: _bookId, chapter: _chapterNum, verse: verseNum);
@@ -836,6 +864,14 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
                 }
               },
               onSave: (verseNum, text) async {
+                if (!_isDbEnabled) {
+                  _showDbDisabledSnack();
+                  setState(() {
+                    _selectedVerse = null;
+                    _wordSel = null;
+                  });
+                  return;
+                }
                 final isSaved = _saved.contains(verseNum);
                 if (isSaved) {
                   await DbService.instance.unsaveVerse(
@@ -1082,6 +1118,10 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
   }
 
   void _showNoteSheet(BuildContext ctx, bool dark, int verseNum, String text) {
+    if (!_isDbEnabled) {
+      _showDbDisabledSnack();
+      return;
+    }
     final ctrl = TextEditingController();
     showModalBottomSheet(
       context: ctx,
@@ -1161,7 +1201,7 @@ class _ChapterNavBar extends StatelessWidget {
     final idx = chapters.indexWhere((c) => c.passageId == chapter.passageId);
     final hasPrev = idx > 0;
     final hasNext = idx >= 0 && idx < chapters.length - 1;
-    final bg = isDark ? const Color(0xFF111111) : Colors.white;
+    final bg = isDark ? AppColors.surfaceElevated : AppColors.cardLight;
     final fg = isDark ? Colors.white : Colors.black;
 
     return Container(
@@ -1265,7 +1305,7 @@ class _VerseActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isDark ? const Color(0xFF1C1C1C) : Colors.white;
+    final bg = isDark ? AppColors.card : AppColors.cardLight;
     final border = isDark ? Colors.white10 : Colors.grey.shade200;
     final currentHl = highlights[verse];
 

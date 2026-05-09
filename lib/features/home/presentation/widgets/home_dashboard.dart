@@ -6,15 +6,19 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lutheran/core/services/unsplash_service.dart';
 import 'package:lutheran/core/data/calendar_data_2026.dart';
-import 'package:lutheran/core/controllers/bible_controller.dart';
 import 'package:lutheran/core/services/local_bible_service.dart';
 import 'package:lutheran/core/services/streak_service.dart';
 import 'package:lutheran/features/home/presentation/controllers/home_page_controller.dart';
 import 'package:lutheran/features/hymns/presentation/pages/hymns_page.dart';
 import 'package:lutheran/features/liturgy/presentation/pages/liturgy_page.dart';
-import 'package:lutheran/features/liturgy/presentation/pages/special_ordination_page.dart';
+import 'package:lutheran/core/services/ai_daily_content_service.dart';
+import 'package:lutheran/core/services/announcement_service.dart';
+import 'package:lutheran/features/announcements/presentation/pages/announcements_page.dart';
+import 'package:lutheran/features/devotional/presentation/pages/devotional_page.dart';
+import 'package:lutheran/features/ai_chat/presentation/pages/ai_chat_page.dart';
 import 'package:lutheran/features/prayer/presentation/pages/prayer_page.dart';
 import 'package:lutheran/features/settings/presentation/providers/settings_provider.dart';
+import 'package:lutheran/core/theme/app_colors.dart';
 import 'package:share_plus/share_plus.dart';
 
 // ─── Kinyarwanda day / month names ───────────────────────────────────────────
@@ -36,10 +40,6 @@ const _enMonths = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-bool _isOrdinationWeek() {
-  final now = DateTime.now();
-  return now.isAfter(DateTime(2026, 4, 20)) && now.isBefore(DateTime(2026, 4, 28));
-}
 
 String _greeting(bool isEn) {
   final h = DateTime.now().hour;
@@ -81,8 +81,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final reading = CalendarData2026.getReading(today);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final bg = isDark ? const Color(0xFF0A0A0A) : const Color(0xFFF5F5F5);
-    final appBarBg = isDark ? const Color(0xFF111111) : Colors.white;
+    final bg = isDark ? AppColors.surface : AppColors.surfaceLight;
+    final appBarBg = isDark ? AppColors.surfaceElevated : AppColors.cardLight;
 
     // Obx ensures the whole dashboard rebuilds when language is toggled
     return Obx(() {
@@ -145,23 +145,36 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton(
-                icon: Icon(
-                  Icons.notifications_none_rounded,
-                  color: isDark ? Colors.white70 : Colors.black87,
-                  size: 24,
-                ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        isEn ? 'No new notifications' : 'Nta menyesha mishya',
-                        style: GoogleFonts.lato(fontSize: 13),
+              // Notification bell — shows a dot badge when pinned announcements exist
+              StreamBuilder<List<Announcement>>(
+                stream: AnnouncementService.streamPinned(),
+                builder: (ctx, snap) {
+                  final hasPinned = (snap.data ?? []).isNotEmpty;
+                  return Stack(clipBehavior: Clip.none, children: [
+                    IconButton(
+                      icon: Icon(
+                        hasPinned
+                            ? Icons.notifications_rounded
+                            : Icons.notifications_none_rounded,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        size: 24,
                       ),
-                      duration: const Duration(seconds: 2),
-                      behavior: SnackBarBehavior.floating,
+                      onPressed: () => Navigator.push(context,
+                          MaterialPageRoute(
+                              builder: (_) => const AnnouncementsPage())),
                     ),
-                  );
+                    if (hasPinned)
+                      Positioned(
+                        top: 8, right: 8,
+                        child: Container(
+                          width: 8, height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFC9A84C),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ]);
                 },
               ),
               const SizedBox(width: 4),
@@ -183,16 +196,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   today: today,
                 ),
 
-                const SizedBox(height: 20),
+                // ── Pinned Announcement Banner ────────────────────────────────
+                _AnnouncementBanner(isDark: isDark, isEn: isEn),
 
-                // ── Special Event Banner (ordination week) ────────────────────
-                if (_isOrdinationWeek()) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: _SpecialEventBanner(isDark: isDark, isEn: isEn),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+                const SizedBox(height: 16),
+
+                // ── Liturgical Season Strip ───────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _SeasonStrip(isDark: isDark, isEn: isEn),
+                ),
+
+                const SizedBox(height: 20),
 
                 // ── Verse of the Day ─────────────────────────────────────────
                 Padding(
@@ -217,6 +232,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   child: _IndirimboCard(isDark: isDark, isEn: isEn),
+                ),
+
+                const SizedBox(height: 16),
+
+                // ── Daily Devotional ──────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _DailyDevotionalCard(isDark: isDark, isEn: isEn),
+                ),
+
+                const SizedBox(height: 12),
+
+                // ── AI Spiritual Guide ────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _AiChatCard(isDark: isDark, isEn: isEn),
                 ),
 
                 const SizedBox(height: 28),
@@ -405,6 +436,8 @@ class _DailyReadingCardState extends State<_DailyReadingCard> {
     final passageId = _parseToUsfm(ref);
     if (passageId == null) {
       setState(() => _loading = false);
+      // Still ask AI to explain using just the reference
+      AiDailyContentService.generateReadingExplanation(ref, '', _isMorning);
       return;
     }
     final parts = passageId.split('.');
@@ -422,17 +455,22 @@ class _DailyReadingCardState extends State<_DailyReadingCard> {
       _passageText = buffer.toString().trimRight();
     }
     setState(() => _loading = false);
+
+    // Feed the actual verse text to the AI so it can reflect on it
+    final plainText = (_passageText ?? '')
+        .replaceAll(RegExp(r'^\d+\s+', multiLine: true), '')
+        .split('\n\n')
+        .where((s) => s.trim().isNotEmpty)
+        .take(4)
+        .join(' ')
+        .trim();
+    AiDailyContentService.generateReadingExplanation(ref, plainText, _isMorning);
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
     final isEn = widget.isEn;
-
-    BibleController? ctrl;
-    try {
-      ctrl = Get.find<BibleController>();
-    } catch (_) {}
 
     final timeLabel = _isMorning
         ? (isEn ? 'MORNING' : 'MU GITONDO')
@@ -506,11 +544,16 @@ class _DailyReadingCardState extends State<_DailyReadingCard> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.auto_stories_outlined,
-                                    size: 10, color: Colors.white.withValues(alpha: 0.7)),
+                                Icon(
+                                  _isMorning
+                                      ? Icons.wb_sunny_outlined
+                                      : Icons.nights_stay_outlined,
+                                  size: 10, color: Colors.white.withValues(alpha: 0.7)),
                                 const SizedBox(width: 5),
                                 Text(
-                                  isEn ? 'VERSE OF THE DAY' : 'IJAMBO RY\'UYU MUNSI',
+                                  _isMorning
+                                      ? (isEn ? 'WORD OF THE MORNING' : 'IJAMBO RY\'GITONDO')
+                                      : (isEn ? 'WORD OF THE EVENING' : 'IJAMBO RY\'MUGOROBA'),
                                   style: GoogleFonts.lato(
                                     fontSize: 9, fontWeight: FontWeight.w900,
                                     color: Colors.white70, letterSpacing: 1.2,
@@ -522,118 +565,223 @@ class _DailyReadingCardState extends State<_DailyReadingCard> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      // Verse text
-                      if (ctrl != null)
-                        Obx(() {
-                          final votd = ctrl!.verseOfDay.value;
-                          if (votd != null) {
-                            // Strip any existing leading/trailing quotes from source text
-                            final verseText = votd.content
-                                .replaceAll(RegExp(r'^[\u201C\u201D\u2018\u2019"]+'), '')
-                                .replaceAll(RegExp(r'[\u201C\u201D\u2018\u2019"]+$'), '')
-                                .trim();
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '\u201C$verseText\u201D',
-                                  style: GoogleFonts.notoSerif(
-                                    fontSize: 16, height: 1.8,
-                                    fontStyle: FontStyle.italic,
-                                    color: Colors.white.withValues(alpha: 0.95),
-                                  ),
-                                  maxLines: 5,
-                                  overflow: TextOverflow.ellipsis,
+                      // ── Morning / Evening liturgical word ─────────────────
+                      Builder(builder: (_) {
+                        if (_loading) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: double.infinity, height: 14,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(7),
                                 ),
-                                const SizedBox(height: 14),
-                                Row(
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                width: double.infinity, height: 14,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                width: 160, height: 14,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.04),
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        final ref = _currentRef;
+                        if (ref == null) return const SizedBox.shrink();
+
+                        // First 2 paragraphs, verse numbers stripped
+                        String preview = '';
+                        if (_passageText != null && _passageText!.isNotEmpty) {
+                          preview = _passageText!
+                              .split('\n\n')
+                              .where((s) => s.trim().isNotEmpty)
+                              .take(2)
+                              .join('\n')
+                              .replaceAll(RegExp(r'^\d+\s+', multiLine: true), '')
+                              .trim();
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (preview.isNotEmpty) ...[
+                              Text(
+                                '“$preview”',
+                                style: GoogleFonts.notoSerif(
+                                  fontSize: 15, height: 1.75,
+                                  fontStyle: FontStyle.italic,
+                                  color: Colors.white.withValues(alpha: 0.95),
+                                ),
+                                maxLines: 5,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            Row(
+                              children: [
+                                Container(
+                                  width: 3, height: 16,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.45),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    ref,
+                                    style: GoogleFonts.cinzel(
+                                      fontSize: 11, fontWeight: FontWeight.w700,
+                                      color: Colors.white60, letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => Share.share(
+                                    '“$preview”\n\n— $ref\n\nLCR App',
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                          color: Colors.white.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.share_outlined,
+                                            size: 12, color: Colors.white70),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          isEn ? 'Share' : 'Sangira',
+                                          style: GoogleFonts.lato(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            // ── AI brief reflection on this reading ───────
+                            Obx(() {
+                              final ai = AiDailyContentService.readingExplanation.value;
+                              final loadingAi = AiDailyContentService.isLoadingReading.value;
+
+                              if (loadingAi && ai == null) {
+                                return Column(
                                   children: [
-                                    // Reference with a thin white left accent bar
+                                    const SizedBox(height: 14),
                                     Container(
-                                      width: 3, height: 16,
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.45),
-                                        borderRadius: BorderRadius.circular(2),
+                                        color: Colors.white.withValues(alpha: 0.06),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.10)),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 12, height: 12,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 1.5,
+                                              color: Colors.white38,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              isEn
+                                                  ? 'AI is reflecting on this passage…'
+                                                  : 'AI iratekereza ku ijambo ry\'Imana…',
+                                              style: GoogleFonts.lato(
+                                                fontSize: 11,
+                                                color: Colors.white38,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        votd.reference,
-                                        style: GoogleFonts.cinzel(
-                                          fontSize: 11, fontWeight: FontWeight.w700,
-                                          color: Colors.white60,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
+                                  ],
+                                );
+                              }
+
+                              if (ai == null) return const SizedBox.shrink();
+                              final explanation =
+                                  isEn ? ai.explanationEn : ai.explanationRw;
+                              if (explanation.isEmpty) return const SizedBox.shrink();
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 14),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.08),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                          color: Colors.white.withValues(alpha: 0.12)),
                                     ),
-                                    GestureDetector(
-                                      onTap: () => Share.share(
-                                        '\u201C$verseText\u201D\n\n\u2014 ${votd.reference}\n\nLCR App',
-                                      ),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 7),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(20),
-                                          border: Border.all(
-                                              color: Colors.white.withValues(alpha: 0.2)),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
                                           children: [
-                                            const Icon(Icons.share_outlined,
-                                                size: 12, color: Colors.white70),
+                                            Icon(Icons.auto_awesome_rounded,
+                                                size: 10,
+                                                color: Colors.white.withValues(alpha: 0.5)),
                                             const SizedBox(width: 5),
                                             Text(
-                                              isEn ? 'Share' : 'Sangira',
+                                              isEn ? 'AI REFLECTION' : 'IBISOBANURO',
                                               style: GoogleFonts.lato(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: Colors.white70,
+                                                fontSize: 8,
+                                                fontWeight: FontWeight.w900,
+                                                color: Colors.white38,
+                                                letterSpacing: 1.0,
                                               ),
                                             ),
                                           ],
                                         ),
-                                      ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          explanation,
+                                          style: GoogleFonts.lato(
+                                            fontSize: 12, height: 1.65,
+                                            color: Colors.white.withValues(alpha: 0.75),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ],
-                            );
-                          } else {
-                            // Skeleton shimmer placeholders
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: double.infinity, height: 14,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.08),
-                                    borderRadius: BorderRadius.circular(7),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  width: double.infinity, height: 14,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.06),
-                                    borderRadius: BorderRadius.circular(7),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  width: 160, height: 14,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.04),
-                                    borderRadius: BorderRadius.circular(7),
-                                  ),
-                                ),
-                              ],
-                            );
-                          }
-                        }),
+                                ],
+                              );
+                            }),
+                          ],
+                        );
+                      }),
                     ],
                   ),
                 ),
@@ -935,203 +1083,245 @@ class _QuickChip extends StatelessWidget {
 }
 
 // ─── Guided Prayer Card ───────────────────────────────────────────────────────
-class _GuidedPrayerCard extends StatelessWidget {
+class _GuidedPrayerCard extends StatefulWidget {
   final bool isDark;
   final bool isEn;
   const _GuidedPrayerCard({required this.isDark, required this.isEn});
 
-  static const _prayers = [
-    (
-      'Umuryango / Family',
-      'Data w\'ijuru, ndakuramutse ngushimira impano y\'umuryango wanjye. '
-      'Ubarinde, ubashoboze gukundana no gutumanahana mu mahoro. '
-      'Ubafashe gukomezanya no kunakirana mu ngorane, kandi ubone kubabana nk\'umuryango wawe w\'ukuri.',
-      'Heavenly Father, I thank you for the gift of my family. Guard them and enable them to love one another and communicate in peace. Help them to support each other through hardship, and may they truly live as your family.',
-    ),
-    (
-      'Itorero / Church',
-      'Mana, komeza itorero ryawe no guhuza abayobozi baryobora mu ubwenge n\'urukundo. '
-      'Iryo torero niribe urumuri mu mujyi wacu no mu Rwanda yose, '
-      'kandi urifashe gutanga inkuru nziza kuri buri wese ukeneye kumva ijambo ryawe.',
-      'God, strengthen your Church and unite its leaders in wisdom and love. May the Church be a light in our city and throughout Rwanda, and help it to bring the good news to all who need to hear your word.',
-    ),
-    (
-      'Ubuzima / Health',
-      'Uwiteka Muganga, ngirira neza mubiri wanjye, umutima wanjye, n\'umwuka wanjye. '
-      'Bakira abarwayi bose, uhe inkunga abantu bashungutse no gutura mu makuba, '
-      'kandi utuyobore mu nzira y\'ubuzima buzira neza, umubiri n\'umwuka.',
-      'Lord and Healer, have mercy on my body, mind and spirit. Heal all who are sick, comfort those suffering and in trouble, and lead us on the path of wholeness in body and spirit.',
-    ),
-    (
-      'Amahoro / Peace',
-      'Mana y\'amahoro, duhe amahoro mu miryango yacu, mu bihugu byacu, no ku isi yose. '
-      'Ubane n\'abashoboye gutumanahana no gusezerana amahoro, '
-      'kandi ufashe isi gukira inzangano, urwango, n\'intambara zose.',
-      'God of peace, grant peace in our families, our nations, and across the earth. Be with all who work for dialogue and lasting peace, and help the world to be healed of all hatred, division and war.',
-    ),
-    (
-      'Akazi n\'Inyigisho / Work & Studies',
-      'Imana, nyobora akazi n\'inyigisho byanjye. '
-      'Mpe ubwenge bwo gukora neza no kwihangana igihe bingoye. '
-      'Ngerekane gushimira igihe ibintu bigenda neza, kandi ibyo nkora byose nibikorwe mu izina ryawe kandi bibone kukugira icyubahiro.',
-      'God, guide my work and studies. Give me wisdom to perform well and patience when things are difficult. Teach me gratitude when things go well, and may everything I do be done in your name and bring you honour.',
-    ),
-    (
-      'Isengesho ryo mu Gitondo / Morning Prayer',
-      'Mana, nasubiye imbere yawe uyu munsi mushya watanze. '
-      'Ngorora inzira zanjye kandi ubane nanjye mu bikorwa byose bya none. '
-      'Unkingire ingorane no gushukwa, inema yawe igume iri nanjye, '
-      'kandi ibikorwa byanjye byose nibikorwe ku bwawe.',
-      'God, I come before you in this new day you have given. Order my steps and be with me in everything I do today. Protect me from trouble and temptation, may your grace remain with me, and may all my work be done for you.',
-    ),
-    (
-      'Isengesho ryo mu Mugoroba / Evening Prayer',
-      'Uwiteka, urakoze iby\'uyu munsi wose. '
-      'Ndagushimira ubuzima, amahoro, n\'urukundo rw\'abantu bankunze. '
-      'Nsubire mu butumire nzindukire amaguru meza, '
-      'uze unzindukire n\'ijoro ry\'amahoro no kuzirikana ijambo ryawe.',
-      'Lord, thank you for all of this day. I am grateful for life, peace, and the love of those around me. May I rest well tonight, and watch over me through a night of peace and reflection on your word.',
-    ),
-  ];
+  @override
+  State<_GuidedPrayerCard> createState() => _GuidedPrayerCardState();
+}
+
+class _GuidedPrayerCardState extends State<_GuidedPrayerCard> {
+  // Fallback prayers keyed by time period
+  static const _morningFallbackRw =
+      'Mana, ndakuramutse uyu munsi mushya. Ngorora inzira zanjye, unyoborere, kandi ubane nanjye mu bikorwa byose bya none.';
+  static const _morningFallbackEn =
+      'Lord, I greet You in this new morning. Order my steps, guide my path, and be with me in everything I do today.';
+  static const _afternoonFallbackRw =
+      'Mana, uri hafi igihe cy\'amanywa. Mpe imbaraga zo gukomeza akazi kanjye, kandi unyereke inzira mu bibazo byose.';
+  static const _afternoonFallbackEn =
+      'God, You are near in this midday hour. Grant me strength to continue my work and show me the way through every challenge.';
+  static const _eveningFallbackRw =
+      'Uwiteka, urakoze iby\'uyu munsi wose. Rinda umuryango wanjye mu ijoro, kandi utuje umutima wanjye mu mahoro yawe.';
+  static const _eveningFallbackEn =
+      'Lord, thank You for all of this day. Watch over my family through the night and settle my heart in Your peace as I rest.';
+
+  static String get _period {
+    final h = DateTime.now().hour;
+    if (h >= 5 && h < 12) return 'morning';
+    if (h >= 12 && h < 18) return 'afternoon';
+    return 'evening';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    AiDailyContentService.refreshForCurrentPeriod();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final idx = DateTime.now().day % _prayers.length;
-    final prayer = _prayers[idx];
-    final title = prayer.$1;
-    final text = isEn ? prayer.$3 : prayer.$2;
+    return Obx(() {
+      final isEn = widget.isEn;
+      final ai = AiDailyContentService.guidedPrayer.value;
+      final loading = AiDailyContentService.isLoadingPrayer.value;
+      final period = _period;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Stack(
-        children: [
-          // Unsplash background — candle/prayer theme
-          Positioned.fill(
-            child: _UnsplashBg(
-              slot: 'prayer',
-              fallback: 'assets/images/card_bg.png',
+      // Resolve title and prayer text
+      String theme;
+      String prayerText;
+      if (ai != null && ai.prayerEn.isNotEmpty) {
+        theme = isEn ? ai.themeEn : ai.themeRw;
+        prayerText = isEn ? ai.prayerEn : ai.prayerRw;
+      } else {
+        if (period == 'morning') {
+          theme = isEn ? 'Morning Prayer' : 'Isengesho ryo mu Gitondo';
+          prayerText = isEn ? _morningFallbackEn : _morningFallbackRw;
+        } else if (period == 'afternoon') {
+          theme = isEn ? 'Midday Prayer' : 'Isengesho rya Saa Sita';
+          prayerText = isEn ? _afternoonFallbackEn : _afternoonFallbackRw;
+        } else {
+          theme = isEn ? 'Evening Prayer' : 'Isengesho rya Nimugoroba';
+          prayerText = isEn ? _eveningFallbackEn : _eveningFallbackRw;
+        }
+      }
+
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            // Background
+            Positioned.fill(
+              child: _UnsplashBg(
+                slot: 'prayer',
+                fallback: 'assets/images/card_bg.png',
+              ),
             ),
-          ),
-          // Dark gradient overlay — heavier at bottom for text readability
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.72),
-                    Colors.black.withValues(alpha: 0.82),
-                  ],
+            // Deep gradient overlay
+            Positioned.fill(
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xCC1A0A18), Color(0xDD0D0510)],
+                  ),
                 ),
               ),
             ),
-          ),
-          // Tap ripple layer
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PrayerPage()),
-                ),
-                borderRadius: BorderRadius.circular(20),
+            // Large decorative watermark cross
+            Positioned(
+              right: -18,
+              bottom: -18,
+              child: Icon(
+                Icons.volunteer_activism_rounded,
+                size: 110,
+                color: Colors.white.withValues(alpha: 0.04),
               ),
             ),
-          ),
-          // Content — all white text over dark background
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(9),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.20),
+            // Tap ripple
+            Positioned.fill(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PrayerPage()),
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+            ),
+            // Content
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header row
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFC9A84C).withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFC9A84C).withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.favorite_rounded,
+                          size: 18,
+                          color: Color(0xFFC9A84C),
                         ),
                       ),
-                      child: const Icon(
-                        Icons.favorite_rounded,
-                        size: 18,
-                        color: Colors.white,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isEn ? 'Guided Prayer' : 'Isengesho ry\'Uyu Munsi',
+                              style: GoogleFonts.cinzel(
+                                fontSize: 13, fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              theme,
+                              style: GoogleFonts.lato(
+                                fontSize: 11,
+                                color: const Color(0xFFC9A84C).withValues(alpha: 0.85),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios_rounded,
+                          size: 14, color: Colors.white38),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  // Prayer text box
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFC9A84C).withValues(alpha: 0.18),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isEn ? 'Guided Prayer' : 'Isengesho ry\'Uyu Munsi',
-                            style: GoogleFonts.lato(
-                              fontSize: 13, fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                    child: loading && ai == null
+                        ? Row(
+                            children: [
+                              const SizedBox(
+                                width: 14, height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                  color: Color(0xFFC9A84C),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                isEn ? 'Preparing today\'s prayer…'
+                                     : 'Gutegura isengesho ry\'uyu munsi…',
+                                style: GoogleFonts.lato(
+                                  fontSize: 13,
+                                  color: Colors.white.withValues(alpha: 0.55),
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            prayerText,
+                            style: GoogleFonts.notoSerif(
+                              fontSize: 14, height: 1.7,
+                              fontStyle: FontStyle.italic,
+                              color: Colors.white.withValues(alpha: 0.90),
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            title,
-                            style: GoogleFonts.lato(
-                              fontSize: 11,
-                              color: Colors.white.withValues(alpha: 0.55),
-                            ),
-                          ),
-                        ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Bottom row: tap hint + gold divider dot
+                  Row(
+                    children: [
+                      Container(
+                        width: 4, height: 4,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFC9A84C),
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: Colors.white38,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        isEn ? 'Tap to pray →' : 'Kanda usenga →',
+                        style: GoogleFonts.lato(
+                          fontSize: 11, fontWeight: FontWeight.w700,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ],
                   ),
-                  child: Text(
-                    text,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.notoSerif(
-                      fontSize: 14, height: 1.7, fontStyle: FontStyle.italic,
-                      color: Colors.white.withValues(alpha: 0.90),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  isEn ? 'Tap to pray →' : 'Kanda usenga →',
-                  style: GoogleFonts.lato(
-                    fontSize: 11, fontWeight: FontWeight.w700,
-                    color: Colors.white54,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    });
   }
 }
-
-
 // ─── Tab Label ────────────────────────────────────────────────────────────────
 class _TabLabel extends StatelessWidget {
   final String label;
@@ -1977,166 +2167,445 @@ class _UnsplashBgState extends State<_UnsplashBg> {
   }
 }
 
-// ─── Special Event Banner ─────────────────────────────────────────────────────
+// ─── Liturgical Season Strip ──────────────────────────────────────────────────
 
-class _SpecialEventBanner extends StatelessWidget {
+class _SeasonStrip extends StatelessWidget {
   final bool isDark;
   final bool isEn;
-  const _SpecialEventBanner({required this.isDark, required this.isEn});
+  const _SeasonStrip({required this.isDark, required this.isEn});
 
-  static const _gold = Color(0xFFC9A84C);
-  static const _maroon = Color(0xFF4A1028);
+  static const _seasonData = {
+    LiturgicalSeason.advent:       ('Igisibo (Advent)',        'Advent',          Color(0xFF6B3FA0)),
+    LiturgicalSeason.christmastide:('Noheli (Christmas)',      'Christmastide',   Color(0xFFFFD700)),
+    LiturgicalSeason.epiphany:     ('Epifaniya',               'Epiphany',        Color(0xFF64B5F6)),
+    LiturgicalSeason.lent:         ('Igisibo Kinini (Lent)',   'Lent',            Color(0xFF5C2E8A)),
+    LiturgicalSeason.easterTriduum:('Iminsi Mikuru ya Pasika', 'Easter Triduum',  Color(0xFF424242)),
+    LiturgicalSeason.eastertide:   ('Igihe cya Pasika',        'Eastertide',      Color(0xFF4CAF50)),
+    LiturgicalSeason.pentecost:    ('Pentekositi',             'Pentecost',       Color(0xFFD32F2F)),
+    LiturgicalSeason.ordinary:     ('Igihe Gisanzwe',          'Ordinary Time',   Color(0xFF388E3C)),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final eventDate = DateTime(2026, 4, 26);
-    final now = DateTime.now();
-    final daysLeft = eventDate.difference(now).inDays;
-    final isToday = now.year == eventDate.year &&
-        now.month == eventDate.month &&
-        now.day == eventDate.day;
-    final isPast = now.isAfter(eventDate.add(const Duration(days: 1)));
+    final settings = Get.find<SettingsProvider>();
+    final season = settings.currentSeason.value;
+    final data = _seasonData[season];
+    if (data == null) return const SizedBox.shrink();
 
-    final countLabel = isToday
-        ? (isEn ? 'TODAY' : 'UYU MUNSI')
-        : isPast
-            ? (isEn ? 'COMPLETED' : 'BYARANGIYE')
-            : (isEn
-                ? 'IN $daysLeft DAY${daysLeft == 1 ? "" : "S"}'
-                : 'MU MINSI $daysLeft');
+    final name = isEn ? data.$2 : data.$1;
+    final color = data.$3;
+    final bg = isDark ? const Color(0xFF1E1924) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1A1A1A);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: isDark ? 0.08 : 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Season color dot
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+
+          // Left border accent
+          Container(width: 2, height: 28, color: color.withValues(alpha: 0.5)),
+          const SizedBox(width: 10),
+
+          // Season label
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isEn ? 'Liturgical Season' : 'Igihe cy\'Itorero',
+                  style: GoogleFonts.lato(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: textColor.withValues(alpha: 0.45),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  name,
+                  style: GoogleFonts.lato(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Cross icon
+          Icon(Icons.church_rounded, size: 16, color: color.withValues(alpha: 0.6)),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Daily Devotional Card ────────────────────────────────────────────────────
+
+class _DailyDevotionalCard extends StatelessWidget {
+  final bool isDark;
+  final bool isEn;
+  const _DailyDevotionalCard({required this.isDark, required this.isEn});
+
+  static const _maroon = Color(0xFF4A1028);
+  static const _gold = Color(0xFFC9A84C);
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = isDark ? const Color(0xFF1E1924) : Colors.white;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1A1A1A);
+    final textSecondary = isDark ? Colors.white54 : const Color(0xFF5A5760);
 
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const SpecialOrdinationPage()),
+        MaterialPageRoute(builder: (_) => const DevotionalPage()),
       ),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF1A0510), Color(0xFF3D0D22), Color(0xFF5C1A30)],
-            stops: [0.0, 0.5, 1.0],
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _maroon.withValues(alpha: isDark ? 0.35 : 0.15),
           ),
           boxShadow: [
             BoxShadow(
-              color: _maroon.withValues(alpha: 0.45),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+              color: _maroon.withValues(alpha: isDark ? 0.10 : 0.06),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            // Decorative circle
-            Positioned(
-              right: -20, top: -20,
-              child: Container(
-                width: 90, height: 90,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _gold.withValues(alpha: 0.08),
+                  color: _maroon.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: _maroon.withValues(alpha: 0.15)),
+                ),
+                child: const Icon(Icons.auto_stories_rounded,
+                    color: _maroon, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isEn ? 'Daily Devotional' : 'Kwiyerekana kwa Buri Munsi',
+                      style: GoogleFonts.lato(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      isEn
+                          ? 'Prayer · Scripture · Reflection'
+                          : 'Isengesho · Ijambo · Gutekereza',
+                      style: GoogleFonts.lato(
+                        fontSize: 12,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  // Icon
-                  Container(
-                    width: 42, height: 42,
-                    decoration: BoxDecoration(
-                      color: _gold.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _gold.withValues(alpha: 0.40)),
-                    ),
-                    child: const Icon(Icons.church_rounded, color: _gold, size: 20),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _gold.withValues(alpha: 0.25)),
+                ),
+                child: Text(
+                  isEn ? 'Start' : 'Tangira',
+                  style: GoogleFonts.lato(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _gold,
                   ),
-                  const SizedBox(width: 12),
-                  // Text
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _gold.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                    color: _gold.withValues(alpha: 0.45)),
-                              ),
-                              child: Text(
-                                countLabel,
-                                style: GoogleFonts.lato(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w900,
-                                  color: _gold,
-                                  letterSpacing: 1.0,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                isEn ? '· SPECIAL EVENT' : '· IGIKORWA GIHAMBAYE',
-                                style: GoogleFonts.lato(
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white30,
-                                  letterSpacing: 0.6,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          isEn ? 'Ordination of Pastors' : 'Kurobanura Abashumba',
-                          style: GoogleFonts.cinzel(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isEn ? 'EACU · Masaka · Apr 26, 2026' : 'EACU · Masaka · Mata 26, 2026',
-                          style: GoogleFonts.lato(
-                            fontSize: 10,
-                            color: Colors.white54,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  // Arrow
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 12,
-                      color: Colors.white60,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+// ─── AI Chat Card (Umufasha) ──────────────────────────────────────────────────
+
+class _AiChatCard extends StatelessWidget {
+  final bool isDark;
+  final bool isEn;
+  const _AiChatCard({required this.isDark, required this.isEn});
+
+  static const _maroon = Color(0xFF4A1028);
+  static const _gold = Color(0xFFC9A84C);
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = isDark ? const Color(0xFF1E1924) : Colors.white;
+    final textPrimary = isDark ? Colors.white : const Color(0xFF1A1A1A);
+    final textSecondary = isDark ? Colors.white54 : const Color(0xFF5A5760);
+
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AiChatPage()),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: _maroon.withValues(alpha: isDark ? 0.35 : 0.15),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: _maroon.withValues(alpha: isDark ? 0.10 : 0.06),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _maroon.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _maroon.withValues(alpha: 0.15)),
+                ),
+                child: const Icon(Icons.auto_awesome_rounded,
+                    color: _maroon, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isEn ? 'AI Spiritual Guide' : 'Umufasha — AI',
+                      style: GoogleFonts.lato(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      isEn
+                          ? 'Bible · Prayer · Lutheran Theology'
+                          : 'Bibliya · Isengesho · Teolojiya',
+                      style: GoogleFonts.lato(
+                        fontSize: 12,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: _gold.withValues(alpha: 0.25)),
+                ),
+                child: Text(
+                  isEn ? 'Chat' : 'Vuga',
+                  style: GoogleFonts.lato(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _gold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Pinned announcement banner ───────────────────────────────────────────────
+const _kMaroon  = Color(0xFF4A1028);
+const _kGold    = Color(0xFFC9A84C);
+
+class _AnnouncementBanner extends StatefulWidget {
+  final bool isDark;
+  final bool isEn;
+  const _AnnouncementBanner({required this.isDark, required this.isEn});
+
+  @override
+  State<_AnnouncementBanner> createState() => _AnnouncementBannerState();
+}
+
+class _AnnouncementBannerState extends State<_AnnouncementBanner> {
+  // Track which announcement IDs the user has dismissed this session
+  final Set<String> _dismissed = {};
+
+  static const _typeIcon = {
+    AnnouncementType.info:   Icons.campaign_rounded,
+    AnnouncementType.alert:  Icons.warning_amber_rounded,
+    AnnouncementType.prayer: Icons.self_improvement_rounded,
+    AnnouncementType.event:  Icons.event_rounded,
+  };
+  static const _typeColor = {
+    AnnouncementType.info:   _kMaroon,
+    AnnouncementType.alert:  Color(0xFFC62828),
+    AnnouncementType.prayer: Color(0xFF5C2E8A),
+    AnnouncementType.event:  _kGold,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Announcement>>(
+      stream: AnnouncementService.streamPinned(),
+      builder: (context, snap) {
+        final all = snap.data ?? [];
+        final visible = all.where((a) => !_dismissed.contains(a.id)).toList();
+        if (visible.isEmpty) return const SizedBox.shrink();
+
+        final a       = visible.first;
+        final color   = _typeColor[a.type] ?? _kMaroon;
+        final icon    = _typeIcon[a.type]  ?? Icons.campaign_rounded;
+        final isDark  = widget.isDark;
+        final primary = isDark ? Colors.white : const Color(0xFF1A1A1A);
+        final cardBg  = isDark ? const Color(0xFF1A1A1A) : Colors.white;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+          child: GestureDetector(
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AnnouncementsPage())),
+            child: Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                    color: color.withValues(alpha: isDark ? 0.35 : 0.20)),
+                boxShadow: [BoxShadow(
+                  color: color.withValues(alpha: isDark ? 0.15 : 0.08),
+                  blurRadius: 12, offset: const Offset(0, 3),
+                )],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                    // left accent bar
+                    Container(width: 4, color: color),
+
+                    // icon
+                    Container(
+                      color: color.withValues(alpha: isDark ? 0.14 : 0.07),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Icon(icon, color: color, size: 22),
+                    ),
+
+                    // text
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: Text(a.title,
+                                    style: GoogleFonts.cinzel(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: primary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                              const SizedBox(width: 4),
+                              if (visible.length > 1)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: color.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text('+${visible.length - 1}',
+                                      style: GoogleFonts.lato(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: color)),
+                                ),
+                            ]),
+                            const SizedBox(height: 3),
+                            Text(a.body,
+                                style: GoogleFonts.lato(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: isDark
+                                        ? Colors.white60
+                                        : Colors.black54),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // dismiss button
+                    GestureDetector(
+                      onTap: () => setState(() => _dismissed.add(a.id)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Icon(Icons.close_rounded,
+                            size: 16,
+                            color: isDark ? Colors.white30 : Colors.grey.shade400),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
