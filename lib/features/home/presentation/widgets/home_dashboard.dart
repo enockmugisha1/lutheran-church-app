@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lutheran/core/services/unsplash_service.dart';
@@ -11,7 +12,6 @@ import 'package:lutheran/core/services/streak_service.dart';
 import 'package:lutheran/features/home/presentation/controllers/home_page_controller.dart';
 import 'package:lutheran/core/data/hymns_data.dart';
 import 'package:lutheran/features/hymns/presentation/pages/hymns_page.dart';
-import 'package:lutheran/features/liturgy/presentation/pages/liturgy_page.dart';
 import 'package:lutheran/core/services/ai_daily_content_service.dart';
 import 'package:lutheran/core/services/announcement_service.dart';
 import 'package:lutheran/features/announcements/presentation/pages/announcements_page.dart';
@@ -1023,73 +1023,6 @@ class _EmptyReadingCard extends StatelessWidget {
   }
 }
 
-// ─── Quick Action Chip ────────────────────────────────────────────────────────
-class _QuickChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool isDark;
-  final Color accent;
-  final VoidCallback onTap;
-
-  const _QuickChip({
-    required this.icon,
-    required this.label,
-    required this.isDark,
-    required this.accent,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 80,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1C1C1C) : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: accent.withValues(alpha: isDark ? 0.25 : 0.18),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: isDark ? 0.08 : 0.10),
-                blurRadius: 10, offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 42, height: 42,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: isDark ? 0.15 : 0.10),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: accent, size: 21),
-              ),
-              const SizedBox(height: 7),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.lato(
-                    fontSize: 10, fontWeight: FontWeight.w700, height: 1.2,
-                    color: isDark ? Colors.white : Colors.black,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ─── Guided Prayer Card ───────────────────────────────────────────────────────
 class _GuidedPrayerCard extends StatefulWidget {
@@ -1924,215 +1857,6 @@ class _IndirimboCard extends StatelessWidget {
   }
 }
 
-// ─── Liturgy Card ────────────────────────────────────────────────────────────
-/// Shows today's liturgical readings on the home dashboard.
-/// Tapping opens the full LiturgyPage.
-class _LiturgyCard extends StatelessWidget {
-  final DailyReading? reading;
-  final bool isDark;
-  final bool isEn;
-  const _LiturgyCard({required this.reading, required this.isDark, required this.isEn});
-
-  static const _colorMap = {
-    'white':  Color(0xFFF5F0E8),
-    'green':  Color(0xFF4CAF50),
-    'red':    Color(0xFFD32F2F),
-    'purple': Color(0xFF7B1FA2),
-    'blue':   Color(0xFF1565C0),
-    'black':  Color(0xFF424242),
-    'gold':   Color(0xFFFFB300),
-  };
-
-  static const _seasonLabels = {
-    'white':  ('Umunsi Mukuru',       'Feast Day'),
-    'green':  ('Iminsi isanzwe',      'Ordinary Time'),
-    'red':    ('Ubutatu Bwera',        'Pentecost / Martyrs'),
-    'purple': ('Igisibo / Uko',        'Lent / Advent'),
-    'blue':   ('Gutegereza',          'Advent'),
-    'black':  ('Ijumaa Ryiza',        'Good Friday'),
-    'gold':   ('Abera bose',          'All Saints'),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final card   = isDark ? const Color(0xFF1A1A1A) : Colors.white;
-    final border = isDark ? Colors.white12 : Colors.grey.shade200;
-
-    final colorKey = reading?.liturgicalColor?.toLowerCase();
-    final litColor = colorKey != null ? _colorMap[colorKey] : null;
-    final seasonLabel = colorKey != null ? _seasonLabels[colorKey] : null;
-    final seasonName  = isEn ? (seasonLabel?.$2 ?? '') : (seasonLabel?.$1 ?? '');
-
-    final hasReadings = reading != null && (
-      reading!.psalm != null || reading!.epistle != null ||
-      reading!.gospel != null || reading!.morningReading != null);
-
-    return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const LiturgyPage()),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: litColor?.withValues(alpha: 0.30) ?? border),
-          boxShadow: [
-            BoxShadow(
-              color: (litColor ?? Colors.black).withValues(alpha: isDark ? 0.12 : 0.06),
-              blurRadius: 16, offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Colored season band
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                color: (litColor ?? (isDark ? Colors.white12 : Colors.grey.shade100))
-                    .withValues(alpha: 0.15),
-                child: Row(
-                  children: [
-                    if (litColor != null) ...[
-                      Container(
-                        width: 10, height: 10,
-                        decoration: BoxDecoration(
-                          color: litColor, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Icon(Icons.church_rounded,
-                        size: 14,
-                        color: litColor ?? (isDark ? Colors.white54 : Colors.black38)),
-                    const SizedBox(width: 6),
-                    Text(
-                      seasonName.isNotEmpty
-                          ? seasonName
-                          : (isEn ? 'Today\'s Liturgy' : 'Liturgiya y\'Uyu Munsi'),
-                      style: GoogleFonts.lato(
-                        fontSize: 11, fontWeight: FontWeight.w800,
-                        color: litColor ?? (isDark ? Colors.white54 : Colors.black54),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(Icons.arrow_forward_ios_rounded,
-                        size: 12,
-                        color: isDark ? Colors.white24 : Colors.black26),
-                  ],
-                ),
-              ),
-            ),
-
-            // Readings list
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: hasReadings
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (reading!.theme != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Text(
-                              reading!.theme!,
-                              style: GoogleFonts.notoSerif(
-                                fontSize: 13, fontStyle: FontStyle.italic,
-                                height: 1.4,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.80)
-                                    : Colors.black87,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        _ReadingRow(
-                          icon: Icons.music_note_rounded,
-                          label: isEn ? 'Psalm' : 'Zaburi',
-                          value: reading!.psalm,
-                          isDark: isDark,
-                          litColor: litColor,
-                        ),
-                        _ReadingRow(
-                          icon: Icons.mail_outline_rounded,
-                          label: isEn ? 'Epistle' : 'Abapostoro',
-                          value: reading!.epistle,
-                          isDark: isDark,
-                          litColor: litColor,
-                        ),
-                        _ReadingRow(
-                          icon: Icons.menu_book_rounded,
-                          label: isEn ? 'Gospel' : 'Ubutumwa',
-                          value: reading!.gospel,
-                          isDark: isDark,
-                          litColor: litColor,
-                        ),
-                      ],
-                    )
-                  : Text(
-                      isEn ? 'Tap to view today\'s service' : 'Kanda urebe serivisi ya none',
-                      style: GoogleFonts.lato(
-                        fontSize: 13, fontStyle: FontStyle.italic,
-                        color: isDark ? Colors.white38 : Colors.grey.shade500,
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadingRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String? value;
-  final bool isDark;
-  final Color? litColor;
-  const _ReadingRow({
-    required this.icon, required this.label,
-    required this.value, required this.isDark, required this.litColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (value == null) return const SizedBox.shrink();
-    final subtle = isDark ? Colors.white38 : Colors.grey.shade500;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 14,
-              color: litColor?.withValues(alpha: 0.8) ?? subtle),
-          const SizedBox(width: 8),
-          Text(
-            label.toUpperCase(),
-            style: GoogleFonts.lato(
-              fontSize: 9, fontWeight: FontWeight.w800,
-              color: subtle, letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value!,
-              style: GoogleFonts.lato(
-                fontSize: 13, fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ─── Unsplash daily background widget ────────────────────────────────────────
 /// Fetches a daily Unsplash photo for [slot] and displays it full-size.
@@ -2374,21 +2098,35 @@ class _DailyDevotionalCard extends StatelessWidget {
 // ─── AI Chat Card (Umufasha) ──────────────────────────────────────────────────
 
 // ─── Hymn of the Day card ─────────────────────────────────────────────────────
-class _HymnOfTheDayCard extends StatelessWidget {
+class _HymnOfTheDayCard extends StatefulWidget {
   final bool isDark;
   final bool isEn;
   const _HymnOfTheDayCard({required this.isDark, required this.isEn});
+  @override
+  State<_HymnOfTheDayCard> createState() => _HymnOfTheDayCardState();
+}
+
+class _HymnOfTheDayCardState extends State<_HymnOfTheDayCard> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final hymns = allHymns;
+    final hymns    = allHymns;
     final dayIndex = DateTime.now().difference(DateTime(DateTime.now().year)).inDays;
-    final hymn = hymns.isNotEmpty ? hymns[dayIndex % hymns.length] : null;
+    final hymn     = hymns.isNotEmpty ? hymns[dayIndex % hymns.length] : null;
 
     return GestureDetector(
-      onTap: () => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => const HymnsPage())),
-      child: Container(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_)   => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const HymnsPage()));
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        child: Container(
         decoration: BoxDecoration(
           gradient: AppColors.hymnOfDayGradient,
           borderRadius: BorderRadius.circular(AppColors.radiusLg),
@@ -2435,6 +2173,7 @@ class _HymnOfTheDayCard extends StatelessWidget {
           ),
         ]),
       ),
+      ), // AnimatedScale
     );
   }
 }
@@ -2511,14 +2250,17 @@ class _AiGuideSection extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.zero,
           itemCount: chips.length,
-          separatorBuilder: (_, __) => const SizedBox(width: AppColors.sm),
+          separatorBuilder: (ctx, i) => const SizedBox(width: AppColors.sm),
           itemBuilder: (ctx, i) {
             final chip   = chips[i];
             final label  = chip.$1;
             final prompt = chip.$2;
             return GestureDetector(
-              onTap: () => Navigator.push(ctx,
-                  MaterialPageRoute(builder: (_) => AiChatPage(initialPrompt: prompt))),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                Navigator.push(ctx,
+                    MaterialPageRoute(builder: (_) => AiChatPage(initialPrompt: prompt)));
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppColors.md, vertical: AppColors.sm),
