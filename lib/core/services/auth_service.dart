@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:lutheran/core/services/cloud_messaging_service.dart';
 
 class AuthService {
   static final _auth = FirebaseAuth.instance;
@@ -21,12 +22,84 @@ class AuthService {
     required String password,
     required String displayName,
     String language = 'rw',
+    String parish = '',
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email, password: password,
     );
     await cred.user?.updateDisplayName(displayName);
-    await _createUserDoc(cred.user!, displayName: displayName, language: language);
+    await _createUserDoc(
+      cred.user!,
+      displayName: displayName,
+      language: language,
+      parish: parish,
+    );
+    if (parish.isNotEmpty) {
+      await CloudMessagingService.subscribeToParish(parish);
+    }
+    return cred;
+  }
+
+  // ── Phone / OTP ───────────────────────────────────────────────────────────
+
+  /// Step 1: send an OTP to the given phone number.
+  /// [onCodeSent] is called with the verificationId when the SMS arrives.
+  /// [onError] is called with a human-readable message on failure.
+  static Future<void> sendPhoneOtp({
+    required String phoneNumber,
+    required void Function(String verificationId) onCodeSent,
+    required void Function(String message) onError,
+    void Function(PhoneAuthCredential)? onAutoVerified,
+  }) async {
+    await _auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      verificationCompleted: (credential) async {
+        // Android auto-retrieval or instant verification
+        onAutoVerified?.call(credential);
+      },
+      verificationFailed: (e) {
+        final msg = e.code == 'invalid-phone-number'
+            ? 'Nomero ya telefoni si yo. / Invalid phone number.'
+            : e.code == 'too-many-requests'
+                ? 'Ugerageje kenshi. Gerageza nyuma. / Too many attempts.'
+                : 'Ikosa: ${e.message}';
+        onError(msg);
+      },
+      codeSent: (verificationId, _) => onCodeSent(verificationId),
+      codeAutoRetrievalTimeout: (_) {},
+      timeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Step 2: verify the OTP and sign in (or create account).
+  static Future<UserCredential?> verifyPhoneOtp({
+    required String verificationId,
+    required String smsCode,
+    String displayName = '',
+    String language = 'rw',
+    String parish = '',
+    String phone = '',
+  }) async {
+    final credential = PhoneAuthProvider.credential(
+      verificationId: verificationId,
+      smsCode: smsCode,
+    );
+    final cred = await _auth.signInWithCredential(credential);
+    final doc = await _db.collection('users').doc(cred.user!.uid).get();
+    if (!doc.exists) {
+      await _createUserDoc(
+        cred.user!,
+        displayName: displayName.isEmpty ? 'User' : displayName,
+        language: language,
+        parish: parish,
+        phone: phone,
+      );
+    } else {
+      await _touchLastActive(cred.user!.uid);
+    }
+    if (parish.isNotEmpty) {
+      await CloudMessagingService.subscribeToParish(parish);
+    }
     return cred;
   }
 
@@ -67,11 +140,21 @@ class AuthService {
       await _createUserDoc(
         cred.user!,
         displayName: cred.user!.displayName ?? 'User',
+        language: 'rw',
       );
     } else {
       await _touchLastActive(cred.user!.uid);
     }
     return cred;
+  }
+
+  // ── Anonymous / guest sign-in ────────────────────────────────────────────
+  static Future<UserCredential?> signInAnonymously() async {
+    try {
+      return await _auth.signInAnonymously();
+    } catch (e) {
+      return null;
+    }
   }
 
   // ── Sign out ──────────────────────────────────────────────────────────────
@@ -90,14 +173,19 @@ class AuthService {
     User user, {
     String? displayName,
     String language = 'rw',
+    String parish = '',
+    String phone = '',
   }) async {
     await _db.collection('users').doc(user.uid).set({
       'uid': user.uid,
       'displayName': displayName ?? user.displayName ?? 'User',
       'email': user.email ?? '',
+      'phone': phone.isNotEmpty ? phone : (user.phoneNumber ?? ''),
       'photoUrl': user.photoURL ?? '',
       'language': language,
       'church': 'LCR',
+      'parish': parish,
+      'role': 'member',
       'bio': '',
       'streak': 0,
       'longestStreak': 0,
