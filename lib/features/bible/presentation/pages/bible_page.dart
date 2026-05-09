@@ -12,6 +12,7 @@ import 'package:lutheran/core/services/local_bible_service.dart';
 import 'package:lutheran/core/services/english_bible_service.dart';
 import 'package:lutheran/core/services/notification_service.dart';
 import 'package:lutheran/core/theme/app_colors.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // ─── Brand colours (mapped to design system) ─────────────────────────────────
 const _kNavy2 = AppColors.surfaceElevated;
@@ -46,10 +47,7 @@ const _kOtIds = {
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  BiblePage — root
-
-// ═════════════════════════════════════════════════════════════════════════════
-//  BiblePage — root (clean, no tabs)
+//  BiblePage — root with "Continue Reading" support
 // ═════════════════════════════════════════════════════════════════════════════
 class BiblePage extends StatefulWidget {
   const BiblePage({super.key});
@@ -59,17 +57,33 @@ class BiblePage extends StatefulWidget {
 
 class _BiblePageState extends State<BiblePage> {
   late final BibleController _ctrl;
+  String? _lastBookId;
+  int _lastChapterIdx = 0;
 
   @override
   void initState() {
     super.initState();
     _ctrl = Get.put(BibleController());
+    _loadLastRead();
+  }
+
+  Future<void> _loadLastRead() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id  = prefs.getString('bible_last_book_id');
+    final idx = prefs.getInt('bible_last_chapter_idx') ?? 0;
+    if (mounted && id != null) setState(() { _lastBookId = id; _lastChapterIdx = idx; });
+  }
+
+  void _openReader(BuildContext ctx, BibleBook book, int chapterIdx) {
+    _ctrl.selectBook(book);
+    Navigator.push(ctx, _slideRoute(_BibleReaderView(
+      ctrl: _ctrl, initialBook: book, initialChapterIdx: chapterIdx)));
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? AppColors.surface : AppColors.cardLight;
+    final bg   = dark ? AppColors.surface : AppColors.cardLight;
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
@@ -77,54 +91,65 @@ class _BiblePageState extends State<BiblePage> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         titleSpacing: 18,
-        title: Text('Bibiliya Yera',
-          style: GoogleFonts.cinzel(
-            fontSize: 17, fontWeight: FontWeight.w800,
-            color: dark ? Colors.white : Colors.black,
+        title: Text('BIBILIYA YERA',
+          style: GoogleFonts.inter(
+            fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2,
+            color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight,
           )),
         actions: [
           Obx(() => GestureDetector(
-            onTap: () => _showVersionSheet(context, dark),
+            onTap: () {
+              _ctrl.loadBiblesForLanguage('*');
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: dark ? AppColors.card : AppColors.cardLight,
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
+                builder: (_) => _VersionPickerSheet(ctrl: _ctrl, isDark: dark),
+              );
+            },
             child: Container(
               margin: const EdgeInsets.only(right: 12),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: dark ? Colors.white12 : Colors.grey.shade100,
+                color: dark ? AppColors.card : Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: dark ? Colors.white24 : Colors.grey.shade300),
+                border: Border.all(color: dark ? AppColors.divider : Colors.grey.shade300),
               ),
               child: Text(_ctrl.bibleAbbr.value,
-                style: GoogleFonts.lato(
-                  fontSize: 11, fontWeight: FontWeight.w800,
-                  color: dark ? Colors.white : Colors.black,
+                style: GoogleFonts.inter(
+                  fontSize: 11, fontWeight: FontWeight.w700,
+                  color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight,
                 )),
             ),
           )),
         ],
       ),
-      body: _BooksView(ctrl: _ctrl),
-    );
-  }
-
-  void _showVersionSheet(BuildContext context, bool dark) {
-    _ctrl.loadBiblesForLanguage('*');
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: dark ? const Color(0xFF141414) : Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _VersionPickerSheet(ctrl: _ctrl, isDark: dark),
+      body: _BooksView(
+        ctrl: _ctrl,
+        lastBookId: _lastBookId,
+        lastChapterIdx: _lastChapterIdx,
+        onOpenReader: _openReader,
+      ),
     );
   }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-//  Books view — simple clean list
+//  Books view — searchable list + "Continue Reading" card
 // ═════════════════════════════════════════════════════════════════════════════
 class _BooksView extends StatefulWidget {
   final BibleController ctrl;
-  const _BooksView({required this.ctrl});
+  final String? lastBookId;
+  final int lastChapterIdx;
+  final void Function(BuildContext, BibleBook, int) onOpenReader;
+  const _BooksView({
+    required this.ctrl,
+    required this.lastBookId,
+    required this.lastChapterIdx,
+    required this.onOpenReader,
+  });
   @override
   State<_BooksView> createState() => _BooksViewState();
 }
@@ -142,7 +167,7 @@ class _BooksViewState extends State<_BooksView> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final loc = AppLocalizations.of(context)!;
+    final loc  = AppLocalizations.of(context)!;
     return Obx(() {
       if (widget.ctrl.isLoadingBooks.value) {
         return Center(child: CircularProgressIndicator(
@@ -153,55 +178,56 @@ class _BooksViewState extends State<_BooksView> {
           Icon(Icons.wifi_off_rounded, size: 48,
               color: dark ? Colors.white24 : Colors.grey.shade300),
           const SizedBox(height: 12),
-          Text(loc.noInternetRetry,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.lato(fontSize: 14, color: Colors.grey.shade500)),
+          Text(loc.noInternetRetry, textAlign: TextAlign.center,
+            style: GoogleFonts.inter(fontSize: 14, color: Colors.grey.shade500)),
           const SizedBox(height: 16),
           TextButton(onPressed: widget.ctrl.loadBooks, child: const Text('Ongera ugerageze')),
         ]));
       }
 
-      final q = _query.toLowerCase();
-      final filtered = q.isEmpty
-          ? widget.ctrl.books.toList()
-          : widget.ctrl.books.where((b) =>
-              b.name.toLowerCase().contains(q) ||
-              b.id.toLowerCase().contains(q)).toList();
+      final q         = _query.toLowerCase();
+      final allBooks  = widget.ctrl.books.toList();
+      final filtered  = q.isEmpty ? allBooks
+          : allBooks.where((b) => b.name.toLowerCase().contains(q) ||
+                                  b.id.toLowerCase().contains(q)).toList();
       final ot = filtered.where((b) => _kOtIds.contains(b.id)).toList();
       final nt = filtered.where((b) => !_kOtIds.contains(b.id)).toList();
 
       final isKjv = widget.ctrl.selectedBibleId.value == BibleApiService.kKjvId;
       final verseResults = q.length >= 3
-          ? (isKjv
-              ? EnglishBibleService.search(q, limit: 15)
-              : LocalBibleService.search(q, limit: 15))
+          ? (isKjv ? EnglishBibleService.search(q, limit: 15)
+                   : LocalBibleService.search(q, limit: 15))
           : <LocalVerseResult>[];
 
+      // "Continue Reading" book (only shown when not searching)
+      final continueBook = q.isEmpty && widget.lastBookId != null
+          ? allBooks.firstWhereOrNull((b) => b.id == widget.lastBookId)
+          : null;
+
       return Column(children: [
-        // Search bar
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: TextField(
             controller: _searchCtrl,
             onChanged: (v) => setState(() => _query = v),
-            style: GoogleFonts.lato(fontSize: 14,
-                color: dark ? Colors.white : Colors.black),
+            style: GoogleFonts.inter(fontSize: 14,
+                color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight),
             decoration: InputDecoration(
               hintText: loc.search,
-              hintStyle: GoogleFonts.lato(fontSize: 13,
-                  color: dark ? Colors.white38 : Colors.grey.shade400),
+              hintStyle: GoogleFonts.inter(fontSize: 13,
+                  color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
               prefixIcon: Icon(Icons.search_rounded, size: 18,
-                  color: dark ? Colors.white38 : Colors.grey.shade500),
+                  color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
               suffixIcon: _query.isNotEmpty
                   ? IconButton(
                       icon: Icon(Icons.close_rounded, size: 16,
-                          color: dark ? Colors.white38 : Colors.grey.shade500),
+                          color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
                       onPressed: () { _searchCtrl.clear(); setState(() => _query = ''); })
                   : null,
               filled: true,
-              fillColor: dark ? const Color(0xFF1A1A1A) : Colors.grey.shade100,
+              fillColor: dark ? AppColors.card : Colors.grey.shade100,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppColors.radiusMd),
                 borderSide: BorderSide.none),
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
@@ -211,35 +237,88 @@ class _BooksViewState extends State<_BooksView> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 40),
             children: [
-              // Verse search results
+              // ── Continue Reading card ──────────────────────────────────────
+              if (continueBook != null)
+                _ContinueReadingCard(
+                  book: continueBook,
+                  chapterIdx: widget.lastChapterIdx,
+                  dark: dark,
+                  onTap: () => widget.onOpenReader(context, continueBook, widget.lastChapterIdx),
+                ),
+              // ── Verse search results ───────────────────────────────────────
               if (verseResults.isNotEmpty) ...[
                 _SectionHeader('IBYAVUYE', dark),
                 ...verseResults.map((r) => _VerseResultTile(
-                    result: r, dark: dark, ctrl: widget.ctrl)),
+                    result: r, dark: dark, ctrl: widget.ctrl,
+                    onOpenReader: widget.onOpenReader)),
                 const SizedBox(height: 8),
               ],
               if (ot.isNotEmpty) ...[
                 _SectionHeader(loc.oldTestament.toUpperCase(), dark,
                     subtitle: '${ot.length} ibitabo'),
-                ...ot.map((b) => _BookListTile(book: b, dark: dark, ctrl: widget.ctrl)),
+                ...ot.map((b) => _BookListTile(book: b, dark: dark, ctrl: widget.ctrl,
+                    onOpenReader: widget.onOpenReader)),
               ],
               if (nt.isNotEmpty) ...[
                 _SectionHeader(loc.newTestament.toUpperCase(), dark,
                     subtitle: '${nt.length} ibitabo'),
-                ...nt.map((b) => _BookListTile(book: b, dark: dark, ctrl: widget.ctrl)),
+                ...nt.map((b) => _BookListTile(book: b, dark: dark, ctrl: widget.ctrl,
+                    onOpenReader: widget.onOpenReader)),
               ],
               if (filtered.isEmpty && verseResults.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 40),
                   child: Center(child: Text('Nta gitabo cyabonetse',
-                    style: GoogleFonts.lato(
-                        fontSize: 13, color: Colors.grey.shade500))),
+                    style: GoogleFonts.inter(fontSize: 13, color: Colors.grey.shade500))),
                 ),
             ],
           ),
         ),
       ]);
     });
+  }
+}
+
+// ─── Continue Reading card ────────────────────────────────────────────────────
+class _ContinueReadingCard extends StatelessWidget {
+  final BibleBook book;
+  final int chapterIdx;
+  final bool dark;
+  final VoidCallback onTap;
+  const _ContinueReadingCard({
+    required this.book, required this.chapterIdx,
+    required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final chNum = chapterIdx < book.chapters.length
+        ? book.chapters[chapterIdx].number : '1';
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        padding: const EdgeInsets.all(AppColors.lg),
+        decoration: BoxDecoration(
+          gradient: AppColors.goldGradient,
+          borderRadius: BorderRadius.circular(AppColors.radiusLg),
+        ),
+        child: Row(children: [
+          const Icon(Icons.auto_stories_rounded, color: Colors.black87, size: 20),
+          const SizedBox(width: AppColors.md),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('KOMEZA GUSOMA', style: GoogleFonts.inter(
+                fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+                color: Colors.black54)),
+              Text('${book.name} $chNum', style: GoogleFonts.cormorantGaramond(
+                fontSize: 18, fontWeight: FontWeight.w600, color: Colors.black87)),
+            ],
+          )),
+          const Icon(Icons.arrow_forward_ios_rounded, color: Colors.black54, size: 14),
+        ]),
+      ),
+    );
   }
 }
 
@@ -273,27 +352,45 @@ class _BookListTile extends StatelessWidget {
   final BibleBook book;
   final bool dark;
   final BibleController ctrl;
-  const _BookListTile({required this.book, required this.dark, required this.ctrl});
+  final void Function(BuildContext, BibleBook, int) onOpenReader;
+  const _BookListTile({
+    required this.book, required this.dark,
+    required this.ctrl, required this.onOpenReader});
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () {
-        ctrl.selectBook(book);
-        Navigator.push(context, _slideRoute(_ChapterGridPage(ctrl: ctrl, book: book)));
-      },
+      onTap: () => _showChapterPicker(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: Row(children: [
-          Expanded(child: Text(book.name, style: GoogleFonts.lato(
+          Expanded(child: Text(book.name, style: GoogleFonts.inter(
             fontSize: 15, fontWeight: FontWeight.w600,
-            color: dark ? Colors.white : Colors.black))),
-          Text('${book.chapters.length}', style: GoogleFonts.lato(
-            fontSize: 12, color: dark ? Colors.white38 : Colors.grey.shade400)),
+            color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight))),
+          Text('${book.chapters.length}', style: GoogleFonts.inter(
+            fontSize: 12, color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
           const SizedBox(width: 4),
           Icon(Icons.chevron_right_rounded, size: 18,
-              color: dark ? Colors.white24 : Colors.grey.shade300),
+              color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
         ]),
+      ),
+    );
+  }
+
+  void _showChapterPicker(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: dark ? AppColors.card : AppColors.cardLight,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
+      builder: (_) => _ChapterPickerSheet(
+        book: book,
+        currentIdx: 0,
+        dark: dark,
+        onSelected: (idx) {
+          Navigator.pop(context);
+          onOpenReader(context, book, idx);
+        },
       ),
     );
   }
@@ -303,7 +400,10 @@ class _VerseResultTile extends StatelessWidget {
   final LocalVerseResult result;
   final bool dark;
   final BibleController ctrl;
-  const _VerseResultTile({required this.result, required this.dark, required this.ctrl});
+  final void Function(BuildContext, BibleBook, int) onOpenReader;
+  const _VerseResultTile({
+    required this.result, required this.dark,
+    required this.ctrl, required this.onOpenReader});
 
   @override
   Widget build(BuildContext context) {
@@ -311,13 +411,9 @@ class _VerseResultTile extends StatelessWidget {
       onTap: () {
         final book = ctrl.books.firstWhereOrNull((b) => b.id == result.bookId);
         if (book != null) {
-          ctrl.selectBook(book);
-          final ch = book.chapters.firstWhereOrNull(
+          final idx = book.chapters.indexWhere(
               (c) => c.passageId == '${result.bookId}.${result.chapter}');
-          if (ch != null) {
-            ctrl.selectChapter(ch);
-            Navigator.push(context, _slideRoute(_ChapterGridPage(ctrl: ctrl, book: book)));
-          }
+          onOpenReader(context, book, idx < 0 ? 0 : idx);
         }
       },
       child: Padding(
@@ -330,6 +426,316 @@ class _VerseResultTile extends StatelessWidget {
           Text(result.text, maxLines: 2, overflow: TextOverflow.ellipsis,
             style: GoogleFonts.lato(fontSize: 13, height: 1.5,
                 color: dark ? Colors.white : Colors.black)),
+        ]),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  Chapter picker bottom sheet
+// ═════════════════════════════════════════════════════════════════════════════
+class _ChapterPickerSheet extends StatelessWidget {
+  final BibleBook book;
+  final int currentIdx;
+  final bool dark;
+  final void Function(int idx) onSelected;
+  const _ChapterPickerSheet({
+    required this.book, required this.currentIdx,
+    required this.dark, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final chapters = book.chapters;
+    return SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // Drag handle
+        Container(
+          margin: const EdgeInsets.only(top: 12, bottom: 8),
+          width: 28, height: 3,
+          decoration: BoxDecoration(
+            color: dark ? Colors.white24 : Colors.grey.shade300,
+            borderRadius: BorderRadius.circular(AppColors.radiusPill)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          child: Row(children: [
+            Text(book.name, style: GoogleFonts.cormorantGaramond(
+              fontSize: 20, fontWeight: FontWeight.w600,
+              color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+            const Spacer(),
+            Text('${chapters.length} ${chapters.length == 1 ? 'igice' : 'ibice'}',
+              style: GoogleFonts.inter(fontSize: 12,
+                color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+          ]),
+        ),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.45),
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            shrinkWrap: true,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 6, crossAxisSpacing: 8, mainAxisSpacing: 8,
+              childAspectRatio: 1),
+            itemCount: chapters.length,
+            itemBuilder: (_, i) {
+              final isCurrent = i == currentIdx;
+              return GestureDetector(
+                onTap: () => onSelected(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? AppColors.accent
+                        : (dark ? AppColors.surfaceElevated : Colors.grey.shade100),
+                    borderRadius: BorderRadius.circular(AppColors.radiusSm),
+                    border: Border.all(
+                      color: isCurrent ? AppColors.accent
+                          : (dark ? AppColors.divider : Colors.grey.shade200)),
+                  ),
+                  child: Center(child: Text(chapters[i].number,
+                    style: GoogleFonts.inter(
+                      fontSize: 14, fontWeight: FontWeight.w600,
+                      color: isCurrent ? Colors.black
+                          : (dark ? AppColors.textPrimary : AppColors.textPrimaryLight)))),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  Bible Reader — PageView + pill header, single Scaffold for all chapters
+// ═════════════════════════════════════════════════════════════════════════════
+class _BibleReaderView extends StatefulWidget {
+  final BibleController ctrl;
+  final BibleBook initialBook;
+  final int initialChapterIdx;
+  const _BibleReaderView({
+    required this.ctrl,
+    required this.initialBook,
+    required this.initialChapterIdx,
+  });
+  @override
+  State<_BibleReaderView> createState() => _BibleReaderViewState();
+}
+
+class _BibleReaderViewState extends State<_BibleReaderView> {
+  late PageController _pageCtrl;
+  late BibleBook _book;
+  int _chIdx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _book  = widget.initialBook;
+    _chIdx = widget.initialChapterIdx.clamp(0, _book.chapters.length - 1);
+    _pageCtrl = PageController(initialPage: _chIdx);
+    // Ensure chapters are loaded for this book
+    if (widget.ctrl.chapters.isEmpty) widget.ctrl.selectBook(_book);
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  List<BibleChapter> get _chapters =>
+      widget.ctrl.chapters.isEmpty ? _book.chapters : widget.ctrl.chapters;
+
+  Future<void> _persist() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('bible_last_book_id', _book.id);
+    await prefs.setInt('bible_last_chapter_idx', _chIdx);
+  }
+
+  void _onPage(int idx) {
+    setState(() => _chIdx = idx);
+    widget.ctrl.selectChapter(_chapters[idx]);
+    _persist();
+  }
+
+  void _showBookPicker(BuildContext ctx, bool dark) {
+    showModalBottomSheet(
+      context: ctx,
+      isScrollControlled: true,
+      backgroundColor: dark ? AppColors.card : AppColors.cardLight,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
+      builder: (_) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.78,
+        child: Column(children: [
+          Container(
+            margin: const EdgeInsets.only(top: 12, bottom: 8),
+            width: 28, height: 3,
+            decoration: BoxDecoration(
+              color: dark ? Colors.white24 : Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(AppColors.radiusPill)),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Text('HITAMO IGITABO', style: GoogleFonts.inter(
+              fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.0,
+              color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight)),
+          ),
+          Expanded(
+            child: _BooksView(
+              ctrl: widget.ctrl,
+              lastBookId: null,
+              lastChapterIdx: 0,
+              onOpenReader: (innerCtx, book, chIdx) {
+                Navigator.pop(ctx);
+                final clamped = chIdx.clamp(0, book.chapters.length - 1);
+                setState(() {
+                  _book  = book;
+                  _chIdx = clamped;
+                });
+                _pageCtrl.jumpToPage(clamped);
+                widget.ctrl.selectBook(book);
+                _persist();
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _showChapterPicker(BuildContext ctx, bool dark) {
+    showModalBottomSheet(
+      context: ctx,
+      backgroundColor: dark ? AppColors.card : AppColors.cardLight,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
+      builder: (_) => _ChapterPickerSheet(
+        book: _book,
+        currentIdx: _chIdx,
+        dark: dark,
+        onSelected: (idx) {
+          Navigator.pop(ctx);
+          setState(() => _chIdx = idx);
+          _pageCtrl.jumpToPage(idx);
+          widget.ctrl.selectChapter(_chapters[idx]);
+          _persist();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark     = Theme.of(context).brightness == Brightness.dark;
+    final chapters = _chapters;
+    final curCh    = _chIdx < chapters.length ? chapters[_chIdx] : null;
+
+    return Scaffold(
+      backgroundColor: dark ? AppColors.surface : AppColors.cardLight,
+      appBar: AppBar(
+        backgroundColor: dark ? AppColors.surfaceElevated : AppColors.cardLight,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18,
+              color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight),
+          onPressed: () => Navigator.pop(context),
+        ),
+        titleSpacing: 0,
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          // Book pill
+          _PillSelector(
+            label: _book.name,
+            icon: Icons.menu_book_rounded,
+            dark: dark,
+            onTap: () => _showBookPicker(context, dark),
+          ),
+          const SizedBox(width: 8),
+          // Chapter pill
+          _PillSelector(
+            label: curCh?.number ?? '1',
+            icon: Icons.format_list_numbered_rounded,
+            dark: dark,
+            onTap: () => _showChapterPicker(context, dark),
+          ),
+        ]),
+        actions: [
+          // Version picker
+          Obx(() => GestureDetector(
+            onTap: () {
+              widget.ctrl.loadBiblesForLanguage('*');
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                backgroundColor: dark ? AppColors.card : AppColors.cardLight,
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(AppColors.radiusXl))),
+                builder: (_) => _VersionPickerSheet(ctrl: widget.ctrl, isDark: dark),
+              );
+            },
+            child: Container(
+              margin: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: dark ? AppColors.card : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: dark ? AppColors.divider : Colors.grey.shade300),
+              ),
+              child: Text(widget.ctrl.bibleAbbr.value,
+                style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w700,
+                    color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+            ),
+          )),
+        ],
+      ),
+      body: chapters.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : PageView.builder(
+              controller: _pageCtrl,
+              itemCount: chapters.length,
+              onPageChanged: _onPage,
+              itemBuilder: (ctx, i) => _ChapterPageContent(
+                key: ValueKey('${_book.id}_${chapters[i].passageId}'),
+                ctrl: widget.ctrl,
+                book: _book,
+                chapter: chapters[i],
+              ),
+            ),
+    );
+  }
+}
+
+// ─── Pill selector button used in the reader AppBar ──────────────────────────
+class _PillSelector extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool dark;
+  final VoidCallback onTap;
+  const _PillSelector({
+    required this.label, required this.icon,
+    required this.dark, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: dark ? AppColors.card : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(AppColors.radiusPill),
+          border: Border.all(color: dark ? AppColors.divider : Colors.grey.shade200)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: GoogleFonts.inter(
+            fontSize: 13, fontWeight: FontWeight.w600,
+            color: dark ? AppColors.textPrimary : AppColors.textPrimaryLight)),
+          const SizedBox(width: 4),
+          Icon(Icons.expand_more_rounded, size: 14,
+              color: dark ? AppColors.textSecondary : AppColors.textSecondaryLight),
         ]),
       ),
     );
@@ -575,7 +981,7 @@ class _ChapterGridPage extends StatelessWidget {
               onTap: () {
                 ctrl.selectChapter(ch);
                 Navigator.push(context,
-                    _slideRoute(_ChapterReaderPage(ctrl: ctrl, book: book, chapter: ch)));
+                    _slideRoute(_ChapterPageContent(ctrl: ctrl, book: book, chapter: ch)));
               },
               child: Container(
                 decoration: BoxDecoration(
@@ -601,18 +1007,21 @@ class _ChapterGridPage extends StatelessWidget {
 // ═════════════════════════════════════════════════════════════════════════════
 //  Sub-page: Chapter reader (clean YouVersion-style)
 // ═════════════════════════════════════════════════════════════════════════════
-class _ChapterReaderPage extends StatefulWidget {
+// _ChapterPageContent — body-only chapter widget used inside _BibleReaderView's PageView.
+// No Scaffold here; the parent Scaffold lives in _BibleReaderView.
+class _ChapterPageContent extends StatefulWidget {
   final BibleController ctrl;
   final BibleBook book;
   final BibleChapter chapter;
-  const _ChapterReaderPage({
+  const _ChapterPageContent({
+    super.key,
     required this.ctrl,
     required this.book,
     required this.chapter,
   });
 
   @override
-  State<_ChapterReaderPage> createState() => _ChapterReaderPageState();
+  State<_ChapterPageContent> createState() => _ChapterReaderPageState();
 }
 
 // ── Text segment (heading or body) ───────────────────────────────────────────
@@ -654,7 +1063,7 @@ class _WordHl {
       required this.endOff, required this.colorIdx});
 }
 
-class _ChapterReaderPageState extends State<_ChapterReaderPage> {
+class _ChapterReaderPageState extends State<_ChapterPageContent> {
   double _fontSize = 17;
   int? _selectedVerse;                       // verse number currently tapped
   Map<int, int> _highlights = {};            // verse → whole-verse color index
@@ -788,132 +1197,97 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? AppColors.surface : AppColors.cardLight;
     final fg = dark ? const Color(0xFFEEECE5) : const Color(0xFF1A1A1A);
     final verses = _localVerses;
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: bg,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded,
-              color: dark ? Colors.white : Colors.black, size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          '${widget.book.name} ${widget.chapter.number}',
-          style: GoogleFonts.lato(
-            fontSize: 15, fontWeight: FontWeight.w700,
-            color: dark ? Colors.white : Colors.black,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.text_fields_rounded,
-                color: dark ? Colors.white54 : Colors.grey.shade500, size: 20),
-            onPressed: () => _showFontSheet(context, dark),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: GestureDetector(
+    final verseActionBar = _selectedVerse != null
+        ? _VerseActionBar(
+            verse: _selectedVerse!,
+            bookId: _bookId,
+            bookName: widget.book.name,
+            chapter: _chapterNum,
+            verseText: verses.isNotEmpty
+                ? (verses.firstWhere((v) => v.number == _selectedVerse,
+                        orElse: () => const LocalVerse(number: 0, text: '')).text)
+                : '',
+            highlights: _highlights,
+            isDark: dark,
+            onHighlight: (verseNum, colorIdx) async {
+              if (!_isDbEnabled) {
+                _showDbDisabledSnack();
+                setState(() { _selectedVerse = null; _wordSel = null; });
+                return;
+              }
+              if (colorIdx < 0) {
+                await DbService.instance.removeHighlight(
+                    bookId: _bookId, chapter: _chapterNum, verse: verseNum);
+                setState(() { _highlights.remove(verseNum); _selectedVerse = null; });
+              } else {
+                await DbService.instance.setHighlight(
+                    bookId: _bookId, chapter: _chapterNum,
+                    verse: verseNum, color: colorIdx);
+                setState(() { _highlights[verseNum] = colorIdx; _selectedVerse = null; });
+              }
+            },
+            onSave: (verseNum, text) async {
+              if (!_isDbEnabled) {
+                _showDbDisabledSnack();
+                setState(() { _selectedVerse = null; _wordSel = null; });
+                return;
+              }
+              final isSaved = _saved.contains(verseNum);
+              if (isSaved) {
+                await DbService.instance.unsaveVerse(
+                    bookId: _bookId, chapter: _chapterNum, verse: verseNum);
+                setState(() { _saved.remove(verseNum); _selectedVerse = null; });
+              } else {
+                await DbService.instance.saveVerse(
+                  bookId: _bookId, bookName: widget.book.name,
+                  chapter: _chapterNum, verse: verseNum, text: text);
+                setState(() { _saved.add(verseNum); _selectedVerse = null; });
+                await NotificationService.showInstant(
+                  title: '${widget.book.name} $_chapterNum:$verseNum',
+                  body: text,
+                );
+              }
+            },
+            onNote: (verseNum, text) => _showNoteSheet(context, dark, verseNum, text),
+            onDismiss: () => setState(() { _selectedVerse = null; _wordSel = null; }),
+            wordSel: _wordSel,
+            onWordHighlight: (colorIdx) async {
+              final ws = _wordSel;
+              if (ws == null) return;
+              await _saveWordHighlight(ws.verse, ws.start, ws.end, colorIdx);
+              setState(() { _wordSel = null; _selectedVerse = null; });
+            },
+            onClearWordHighlight: () async {
+              final ws = _wordSel;
+              if (ws != null) await _clearWordHighlights(ws.verse);
+              setState(() { _wordSel = null; _selectedVerse = null; });
+            },
+          )
+        : null;
+
+    return Stack(children: [
+      GestureDetector(
         onTap: () => setState(() => _selectedVerse = null),
         child: verses.isNotEmpty
             ? _buildLocalReader(verses, dark, fg)
             : _buildApiReader(dark, fg),
       ),
-      bottomNavigationBar: _selectedVerse != null
-          ? _VerseActionBar(
-              verse: _selectedVerse!,
-              bookId: _bookId,
-              bookName: widget.book.name,
-              chapter: _chapterNum,
-              verseText: verses.isNotEmpty
-                  ? (verses.firstWhere((v) => v.number == _selectedVerse,
-                          orElse: () => const LocalVerse(number: 0, text: '')).text)
-                  : '',
-              highlights: _highlights,
-              isDark: dark,
-              onHighlight: (verseNum, colorIdx) async {
-                if (!_isDbEnabled) {
-                  _showDbDisabledSnack();
-                  setState(() {
-                    _selectedVerse = null;
-                    _wordSel = null;
-                  });
-                  return;
-                }
-                if (colorIdx < 0) {
-                  await DbService.instance.removeHighlight(
-                      bookId: _bookId, chapter: _chapterNum, verse: verseNum);
-                  setState(() {
-                    _highlights.remove(verseNum);
-                    _selectedVerse = null;
-                  });
-                } else {
-                  await DbService.instance.setHighlight(
-                      bookId: _bookId, chapter: _chapterNum,
-                      verse: verseNum, color: colorIdx);
-                  setState(() {
-                    _highlights[verseNum] = colorIdx;
-                    _selectedVerse = null;
-                  });
-                }
-              },
-              onSave: (verseNum, text) async {
-                if (!_isDbEnabled) {
-                  _showDbDisabledSnack();
-                  setState(() {
-                    _selectedVerse = null;
-                    _wordSel = null;
-                  });
-                  return;
-                }
-                final isSaved = _saved.contains(verseNum);
-                if (isSaved) {
-                  await DbService.instance.unsaveVerse(
-                      bookId: _bookId, chapter: _chapterNum, verse: verseNum);
-                  setState(() { _saved.remove(verseNum); _selectedVerse = null; });
-                } else {
-                  await DbService.instance.saveVerse(
-                    bookId: _bookId, bookName: widget.book.name,
-                    chapter: _chapterNum, verse: verseNum, text: text);
-                  setState(() { _saved.add(verseNum); _selectedVerse = null; });
-                  // Notify the user
-                  await NotificationService.showInstant(
-                    title: '${widget.book.name} $_chapterNum:$verseNum',
-                    body: text,
-                  );
-                }
-              },
-              onNote: (verseNum, text) => _showNoteSheet(context, dark, verseNum, text),
-              onDismiss: () => setState(() {
-                _selectedVerse = null;
-                _wordSel = null;
-              }),
-              wordSel: _wordSel,
-              onWordHighlight: (colorIdx) async {
-                final ws = _wordSel;
-                if (ws == null) return;
-                await _saveWordHighlight(ws.verse, ws.start, ws.end, colorIdx);
-                setState(() { _wordSel = null; _selectedVerse = null; });
-              },
-              onClearWordHighlight: () async {
-                final ws = _wordSel;
-                if (ws != null) await _clearWordHighlights(ws.verse);
-                setState(() { _wordSel = null; _selectedVerse = null; });
-              },
-            )
-          : _ChapterNavBar(
-              book: widget.book,
-              chapter: widget.chapter,
-              isDark: dark,
-              ctrl: widget.ctrl,
-            ),
-    );
+      // Font size button — top right corner
+      Positioned(
+        top: 4, right: 8,
+        child: IconButton(
+          icon: Icon(Icons.text_fields_rounded, size: 18,
+              color: dark ? AppColors.textTertiary : AppColors.textTertiaryLight),
+          onPressed: () => _showFontSheet(context, dark),
+        ),
+      ),
+      // Verse action bar slides up from bottom when a verse is selected
+      if (verseActionBar != null)
+        Positioned(left: 0, right: 0, bottom: 0, child: verseActionBar),
+    ]);
   }
 
   Widget _buildLocalReader(List<LocalVerse> verses, bool dark, Color fg) {
@@ -1184,97 +1558,6 @@ class _ChapterReaderPageState extends State<_ChapterReaderPage> {
 
 }
 
-// ─── Chapter prev/next navigation bar ────────────────────────────────────────
-class _ChapterNavBar extends StatelessWidget {
-  final BibleBook book;
-  final BibleChapter chapter;
-  final bool isDark;
-  final BibleController ctrl;
-  const _ChapterNavBar({
-    required this.book, required this.chapter,
-    required this.isDark, required this.ctrl,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final chapters = ctrl.chapters.isEmpty ? book.chapters : ctrl.chapters;
-    final idx = chapters.indexWhere((c) => c.passageId == chapter.passageId);
-    final hasPrev = idx > 0;
-    final hasNext = idx >= 0 && idx < chapters.length - 1;
-    final bg = isDark ? AppColors.surfaceElevated : AppColors.cardLight;
-    final fg = isDark ? Colors.white : Colors.black;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border(top: BorderSide(
-          color: isDark ? Colors.white10 : Colors.grey.shade200,
-          width: 0.5)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 52,
-          child: Row(children: [
-            // Prev
-            Expanded(
-              child: hasPrev
-                  ? InkWell(
-                      onTap: () {
-                        final prev = chapters[idx - 1];
-                        ctrl.selectChapter(prev);
-                        Navigator.pushReplacement(context,
-                            _slideRoute(_ChapterReaderPage(
-                                ctrl: ctrl, book: book, chapter: prev)));
-                      },
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.chevron_left_rounded, size: 22, color: fg),
-                          const SizedBox(width: 4),
-                          Text(chapters[idx - 1].number,
-                            style: GoogleFonts.lato(
-                              fontSize: 14, fontWeight: FontWeight.w600, color: fg)),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            // Center label
-            Text('${book.name} ${chapter.number}',
-              style: GoogleFonts.lato(
-                fontSize: 13, fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white54 : Colors.grey.shade500)),
-            // Next
-            Expanded(
-              child: hasNext
-                  ? InkWell(
-                      onTap: () {
-                        final next = chapters[idx + 1];
-                        ctrl.selectChapter(next);
-                        Navigator.pushReplacement(context,
-                            _slideRoute(_ChapterReaderPage(
-                                ctrl: ctrl, book: book, chapter: next)));
-                      },
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(chapters[idx + 1].number,
-                            style: GoogleFonts.lato(
-                              fontSize: 14, fontWeight: FontWeight.w600, color: fg)),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right_rounded, size: 22, color: fg),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
 
 
 // ─── Verse action bar ─────────────────────────────────────────────────────────
